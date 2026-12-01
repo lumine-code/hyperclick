@@ -176,6 +176,29 @@ describe("hyperclick", () => {
   }
 
   describe("activation", () => {
+    it("keeps a hidden editor's layout cold when a text edit moves its cursor", () => {
+      expect(mainModule.editors.has(editor)).toBe(true);
+      editor.setText(("alpha beta gamma ".repeat(12) + "\n").repeat(2000));
+      editor.setSoftWrapped(true);
+      editor.setCursorBufferPosition([1500, 0], { autoscroll: false });
+      const component = element.getComponent();
+      component.updateSync();
+      element.style.display = "none";
+      component.didHide();
+      try {
+        editor.update({ softWrapMaxColumn: 40 });
+        expect(editor.displayLayer.indexedBufferRowCount).toBeLessThan(64);
+
+        editor.getBuffer().insert([1, 0], "prefix\n");
+
+        expect(editor.getCursorBufferPosition()).toEqual([1501, 0]);
+        expect(editor.displayLayer.indexedBufferRowCount).toBeLessThan(64);
+      } finally {
+        element.style.removeProperty("display");
+        component.didShow();
+      }
+    });
+
     it("watches editors that were already open", async () => {
       // `observeTextEditors` calls back synchronously for every open editor,
       // so activating with one on screen exercises the ordering inside
