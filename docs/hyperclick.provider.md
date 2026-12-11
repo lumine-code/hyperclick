@@ -35,6 +35,7 @@ type HyperclickProvider = {
     editor: TextEditor,
     text: string,
     range: Range,
+    context?: { signal: AbortSignal },
   ): Suggestion | undefined | Promise<Suggestion | undefined>;
 
   elementSelector?: string;
@@ -64,10 +65,10 @@ Provide at least one lookup: `getSuggestionForWord`, or `getSuggestionForElement
 
 Lookup methods:
 
-| Member                                       | Description                                                                                                  |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `getSuggestionForWord(editor, text, range)`  | Return a suggestion, or nothing to decline. May be async.                                                    |
-| `getSuggestionForElement(element, {signal})` | Return a suggestion for the nearest element matching `elementSelector`, or nothing to decline. May be async. |
+| Member                                                | Description                                                                                                  |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `getSuggestionForWord(editor, text, range, {signal})` | Return a suggestion, or nothing to decline. May be async.                                                    |
+| `getSuggestionForElement(element, {signal})`          | Return a suggestion for the nearest element matching `elementSelector`, or nothing to decline. May be async. |
 
 Optional:
 
@@ -117,13 +118,13 @@ module.exports = {
 
 **Filter out the trivial answer.** Drop a result whose position equals the position asked about, so holding Alt over a definition produces no affordance at all rather than a link to where the pointer already is.
 
-**A late answer is dropped.** Once the pointer moves to another word, leaves the editor, Alt is released, the editor's path or grammar changes, or the window loses focus, the request is aborted and whatever it eventually resolves is discarded. Going async is fine; holding state that assumes your answer was used is not.
+**A late answer is dropped.** Once the pointer moves to another word, leaves the editor, Alt is released, the editor's path or grammar changes, or the window loses focus, the lookup signal is aborted and any late result is discarded. Use the signal to cancel work owned by the lookup. Guard callbacks with the producer's own state when the source or destination can change after the lookup.
 
 **Multiple results are yours to present.** The contract carries one callback, not a list. A provider with several candidates should open its own UI from the callback, as `symbol` does when more than one declaration matches.
 
 ## Teardown
 
-`consumeHyperclick` returns a `Disposable` that unregisters the provider. Unregistering removes its displayed links, discards pending answers, and prevents cached callbacks from running. Registering the same provider object again creates a new registration and cannot revive an old answer. Nothing else is called on teardown: a provider should assume it will simply stop being asked.
+`consumeHyperclick` returns a `Disposable` that unregisters the provider. Unregistering removes its displayed links, aborts its pending lookup signals, and prevents cached callbacks from running. If the lookup's source is still current, Hyperclick proceeds to the next registered provider even if the withdrawn provider's promise is still pending. Registering the same provider object again creates a new registration and cannot revive an old answer.
 
 ## Versioning
 

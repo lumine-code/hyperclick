@@ -80,15 +80,93 @@ describe("hyperclick provider registrations", () => {
     const subscription = registry.add(provider);
     registry.add(nextProvider);
     const request = lookup();
+    const { signal } = provider.getSuggestionForWord.calls.mostRecent().args[3] ?? {};
 
     subscription.dispose();
-    answer.resolve({ range, callback });
     const suggestion = await request;
+    answer.resolve({ range, callback });
 
+    expect(signal?.aborted).toBeTrue();
     expect(nextProvider.getSuggestionForWord).toHaveBeenCalledTimes(1);
     expect(suggestion.provider).toBe(nextProvider);
     expect(suggestion.callback).toBe(nextCallback);
     expect(registry.isRegistered(suggestion.registration)).toBe(true);
+  });
+
+  it("advances past a removed provider while its scope lookup is pending", async () => {
+    const scopes = deferred();
+    const findScopes = spyOn(editor, "getScopeDescriptorsForBufferPositions").and.returnValue(
+      scopes.promise,
+    );
+    const subscription = registry.add({
+      ...provider,
+      priority: 5,
+      disableForSelector: ".comment",
+    });
+    const fallback = { ...provider };
+    registry.add(fallback);
+    const request = lookup();
+    const { signal } = findScopes.calls.mostRecent().args[1];
+
+    subscription.dispose();
+    expect((await request).provider).toBe(fallback);
+    expect(signal?.aborted).toBeTrue();
+    expect(findScopes).toHaveBeenCalledTimes(1);
+    expect(provider.getSuggestionForWord).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips fallback lookups if the source changes while a provider is pending", async () => {
+    const answer = deferred();
+    provider.priority = 5;
+    provider.getSuggestionForWord.and.returnValue(answer.promise);
+    const subscription = registry.add(provider);
+    const fallback = jasmine.createSpy("next provider").and.returnValue({ range, callback });
+    registry.add({ getSuggestionForWord: fallback });
+    const request = lookup();
+
+    editor.setText("beta\n");
+    subscription.dispose();
+    expect(await request).toBeNull();
+    expect(fallback).not.toHaveBeenCalled();
+  });
+
+  it("discards a pending answer when the language mode changes within the same grammar", async () => {
+    const answer = deferred();
+    provider.getSuggestionForWord.and.returnValue(answer.promise);
+    registry.add(provider);
+    const request = lookup();
+    const grammar = editor.getGrammar();
+    const mode = editor.getBuffer().getLanguageMode();
+
+    editor.setGrammar(grammar);
+    expect(editor.getGrammar()).toBe(grammar);
+    expect(editor.getBuffer().getLanguageMode()).not.toBe(mode);
+    answer.resolve({ range, callback });
+
+    expect(await request).toBeNull();
+  });
+
+  it("advances to the next DOM provider while a removed provider's lookup remains pending", async () => {
+    const element = document.createElement("span");
+    jasmine.attachToDOM(element);
+    const answer = deferred();
+    const first = jasmine.createSpy("first DOM provider").and.returnValue(answer.promise);
+    const next = jasmine.createSpy("next DOM provider").and.returnValue({ element, callback });
+    const subscription = registry.add({
+      priority: 5,
+      elementSelector: "span",
+      getSuggestionForElement: first,
+    });
+    registry.add({ elementSelector: "span", getSuggestionForElement: next });
+    const request = registry.getElementSuggestion(element);
+    const { signal } = first.calls.mostRecent().args[1];
+
+    subscription.dispose();
+    const suggestion = await request;
+    expect(signal?.aborted).toBeTrue();
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(suggestion.element).toBe(element);
+    expect(suggestion.callback).toBe(callback);
   });
 
   it("keeps an old answer invalid when the same provider object is registered again", async () => {

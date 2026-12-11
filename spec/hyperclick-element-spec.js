@@ -237,6 +237,37 @@ describe("hyperclick rendered DOM locations", () => {
     expect(main.elementController.suggestion).toBe(null);
   });
 
+  it("keeps the hover alive for a fallback DOM element when the pending provider withdraws", async () => {
+    const answer = deferred();
+    lookup.and.returnValue(answer.promise);
+    const fallback = jasmine.createSpy("next DOM provider").and.returnValue({
+      element: surface,
+      callback: follow,
+    });
+    const subscription = main.consumeHyperclick({
+      priority: -1,
+      elementSelector: ".dom-contract-surface",
+      getSuggestionForElement: fallback,
+    });
+    try {
+      await hover();
+      const { signal } = lookup.calls.mostRecent().args[1];
+      registration.dispose();
+      await flush();
+
+      expect(signal.aborted).toBeTrue();
+      expect(fallback).toHaveBeenCalledTimes(1);
+      expect(main.elementController.suggestion?.element).toBe(surface);
+      expect(surface.classList.contains("hyperclick-dom-link")).toBeTrue();
+      expect(link.classList.contains("hyperclick-dom-link")).toBeFalse();
+      answer.resolve({ element: link, callback: follow });
+      await flush();
+      expect(main.elementController.suggestion?.element).toBe(surface);
+    } finally {
+      subscription.dispose();
+    }
+  });
+
   it("clears temporary classes when the registered element is removed", async () => {
     await hover();
     expect(link.classList.contains("hyperclick-dom-link")).toBe(true);
