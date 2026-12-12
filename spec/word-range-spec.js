@@ -43,22 +43,21 @@ describe("wordRangeAt", () => {
   });
 
   it("guards direct provider lookups before reading a large selected range", async () => {
-    const read = jasmine.createSpy("source text");
+    const { TextBuffer } = require("lumine");
+    let source = TextBuffer.createTextSnapshot("a".repeat(8192));
+    while (source.canMaterialize()) source = source.replace(source.length, source.length, source);
+    editor.setText(source);
+    const read = spyOn(editor, "getTextInBufferRange").and.throwError("Oversized source read");
     const resolve = jasmine.createSpy("provider");
     const context = {
-      editor: {
-        getGrammar: () => ({}),
-        getBuffer: () => ({ characterIndexForPosition: (point) => point.column }),
-        getTextInBufferRange: read,
-      },
+      editor,
       registry: { getSuggestion: resolve },
       cancelPending: jasmine.createSpy("cancel"),
     };
-    const { Range } = require("lumine");
     expect(
       await require("../lib/hyperclick-editor").prototype.lookup.call(
         context,
-        new Range([0, 0], [0, 600000000]),
+        editor.getBuffer().getRange(),
       ),
     ).toBeNull();
     expect(read).not.toHaveBeenCalled();
