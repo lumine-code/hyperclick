@@ -2,14 +2,6 @@ const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { Range } = require("lumine");
 
-function deferred() {
-  let resolve;
-  const promise = new Promise((settle) => {
-    resolve = settle;
-  });
-  return { promise, resolve };
-}
-
 describe("hyperclick provider registrations", () => {
   // Analysis fixtures use a real grammar; None deliberately disables this package.
   beforeEach(async () => {
@@ -53,7 +45,7 @@ describe("hyperclick provider registrations", () => {
   });
 
   it("discards an answer resolved after its registration was disposed", async () => {
-    const answer = deferred();
+    const answer = Promise.withResolvers();
     provider.getSuggestionForWord.mock.mockImplementation(() => answer.promise);
     const subscription = registry.add(provider);
     const request = lookup();
@@ -68,7 +60,7 @@ describe("hyperclick provider registrations", () => {
   });
 
   it("asks the next provider when an awaiting registration is removed", async (t) => {
-    const answer = deferred();
+    const answer = Promise.withResolvers();
     provider.priority = 5;
     provider.getSuggestionForWord.mock.mockImplementation(() => answer.promise);
     const nextCallback = t.mock.fn();
@@ -94,7 +86,7 @@ describe("hyperclick provider registrations", () => {
   });
 
   it("advances past a removed provider while its scope lookup is pending", async (t) => {
-    const scopes = deferred();
+    const scopes = Promise.withResolvers();
     const findScopes = t.mock.method(
       editor,
       "getScopeDescriptorsForBufferPositions",
@@ -118,7 +110,7 @@ describe("hyperclick provider registrations", () => {
   });
 
   it("skips fallback lookups if the source changes while a provider is pending", async (t) => {
-    const answer = deferred();
+    const answer = Promise.withResolvers();
     provider.priority = 5;
     provider.getSuggestionForWord.mock.mockImplementation(() => answer.promise);
     const subscription = registry.add(provider);
@@ -134,7 +126,7 @@ describe("hyperclick provider registrations", () => {
   });
 
   it("discards a pending answer when the language mode changes within the same grammar", async () => {
-    const answer = deferred();
+    const answer = Promise.withResolvers();
     provider.getSuggestionForWord.mock.mockImplementation(() => answer.promise);
     registry.add(provider);
     const request = lookup();
@@ -152,7 +144,7 @@ describe("hyperclick provider registrations", () => {
   it("advances to the next DOM provider while a removed provider's lookup remains pending", async (t) => {
     const element = document.createElement("span");
     globalThis.attachToDOM(element);
-    const answer = deferred();
+    const answer = Promise.withResolvers();
     const first = t.mock.fn(() => answer.promise);
     const nextSuggestion = { element, callback };
     const next = t.mock.fn(() => nextSuggestion);
@@ -174,7 +166,7 @@ describe("hyperclick provider registrations", () => {
   });
 
   it("keeps an old answer invalid when the same provider object is registered again", async (t) => {
-    const answer = deferred();
+    const answer = Promise.withResolvers();
     const newCallback = t.mock.fn();
     provider.getSuggestionForWord.mock.mockImplementation(
       globalThis.mockResult.sequence([
@@ -241,7 +233,7 @@ describe("hyperclick provider registrations", () => {
   });
 
   it("invalidates pending and unasked registrations when the registry is destroyed", async (t) => {
-    const answer = deferred();
+    const answer = Promise.withResolvers();
     provider.priority = 5;
     provider.getSuggestionForWord.mock.mockImplementation(() => answer.promise);
     const suggestion = { range, callback };

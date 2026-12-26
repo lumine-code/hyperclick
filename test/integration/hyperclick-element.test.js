@@ -2,13 +2,6 @@ const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { Range } = require("lumine");
 
-function deferred() {
-  let resolve;
-  const promise = new Promise((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-}
 async function flush() {
   for (let index = 0; index < 10; index++) await Promise.resolve();
 }
@@ -185,7 +178,7 @@ describe("hyperclick rendered DOM locations", () => {
   });
 
   it("aborts a pending lookup and drops its answer when Alt is released", async () => {
-    const answer = deferred();
+    const answer = Promise.withResolvers();
     lookup.mock.mockImplementation(() => answer.promise);
     mouse("mousemove", { altKey: true });
     const signal = lookup.mock.calls.at(-1).arguments[1].signal;
@@ -199,7 +192,7 @@ describe("hyperclick rendered DOM locations", () => {
   });
 
   it("drops pending navigation when the window loses focus", async () => {
-    const answer = deferred();
+    const answer = Promise.withResolvers();
     lookup.mock.mockImplementation(() => answer.promise);
     mouse("mousedown", { altKey: true });
     const signal = lookup.mock.calls.at(-1).arguments[1].signal;
@@ -223,7 +216,7 @@ describe("hyperclick rendered DOM locations", () => {
 
   it("drops an awaiting answer if its provider is withdrawn and registered again", async () => {
     registration.dispose();
-    const answer = deferred();
+    const answer = Promise.withResolvers();
     const provider = {
       elementSelector: ".dom-contract-link",
       getSuggestionForElement: () => answer.promise,
@@ -239,7 +232,7 @@ describe("hyperclick rendered DOM locations", () => {
   });
 
   it("keeps the hover alive for a fallback DOM element when the pending provider withdraws", async (t) => {
-    const answer = deferred();
+    const answer = Promise.withResolvers();
     lookup.mock.mockImplementation(() => answer.promise);
     const nextSuggestion = {
       element: surface,
@@ -281,7 +274,7 @@ describe("hyperclick rendered DOM locations", () => {
   });
 
   it("invalidates a pending click when a producer reuses the element with a new revision", async () => {
-    const answer = deferred();
+    const answer = Promise.withResolvers();
     lookup.mock.mockImplementation(() => answer.promise);
     mouse("mousedown", { altKey: true });
     link.setAttribute("data-hyperclick-revision", "1");
