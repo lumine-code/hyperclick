@@ -1,6 +1,8 @@
+const { describe, beforeEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const { Point } = require("lumine");
 
-const { wordRangeAt } = require("../lib/word-range");
+const { wordRangeAt } = require("../../lib/word-range");
 
 describe("wordRangeAt", () => {
   // Analysis fixtures use a real grammar; None deliberately disables this package.
@@ -21,53 +23,58 @@ describe("wordRangeAt", () => {
 
   it("finds the word around a position", () => {
     editor.setText("alpha beta gamma\n");
-    expect(textAt(0, 0)).toBe("alpha");
-    expect(textAt(0, 3)).toBe("alpha");
-    expect(textAt(0, 6)).toBe("beta");
-    expect(textAt(0, 13)).toBe("gamma");
+    assert.equal(textAt(0, 0), "alpha");
+    assert.equal(textAt(0, 3), "alpha");
+    assert.equal(textAt(0, 6), "beta");
+    assert.equal(textAt(0, 13), "gamma");
   });
 
-  it("resolves a complete word far into a long row without reading the whole row", () => {
+  it("resolves a complete word far into a long row without reading the whole row", (t) => {
     editor.setText("x".repeat(100000) + " target tail");
-    spyOn(editor, "lineTextForBufferRow").and.throwError("whole line read");
+    t.mock.method(editor, "lineTextForBufferRow", () => {
+      throw new Error("whole line read");
+    });
     const range = wordRangeAt(editor, new Point(0, 100003));
-    expect(range.start.column).toBe(100001);
-    expect(range.end.column).toBe(100007);
+    assert.equal(range.start.column, 100001);
+    assert.equal(range.end.column, 100007);
   });
 
   it("declines oversized words instead of supplying a truncated target", () => {
     editor.setText("a".repeat(4097));
-    expect(wordRangeAt(editor, new Point(0, 2000))).toBeNull();
+    assert.equal(wordRangeAt(editor, new Point(0, 2000)), null);
     editor.setText("a".repeat(4096));
-    expect(wordRangeAt(editor, new Point(0, 2000)).end.column).toBe(4096);
+    assert.equal(wordRangeAt(editor, new Point(0, 2000)).end.column, 4096);
   });
 
-  it("guards direct provider lookups before reading a large selected range", async () => {
+  it("guards direct provider lookups before reading a large selected range", async (t) => {
     const { TextBuffer } = require("lumine");
     let source = TextBuffer.createTextSnapshot("a".repeat(8192));
     while (source.canMaterialize()) source = source.replace(source.length, source.length, source);
     editor.setText(source);
-    const read = spyOn(editor, "getTextInBufferRange").and.throwError("Oversized source read");
-    const resolve = jasmine.createSpy("provider");
+    const read = t.mock.method(editor, "getTextInBufferRange", () => {
+      throw new Error("Oversized source read");
+    });
+    const resolve = t.mock.fn();
     const context = {
       editor,
       registry: { getSuggestion: resolve },
-      cancelPending: jasmine.createSpy("cancel"),
+      cancelPending: t.mock.fn(),
     };
-    expect(
-      await require("../lib/hyperclick-editor").prototype.lookup.call(
+    assert.equal(
+      await require("../../lib/hyperclick-editor").prototype.lookup.call(
         context,
         editor.getBuffer().getRange(),
       ),
-    ).toBeNull();
-    expect(read).not.toHaveBeenCalled();
-    expect(resolve).not.toHaveBeenCalled();
-    expect(context.cancelPending).toHaveBeenCalled();
+      null,
+    );
+    assert.equal(read.mock.callCount(), 0);
+    assert.equal(resolve.mock.callCount(), 0);
+    assert.ok(context.cancelPending.mock.callCount() > 0);
   });
 
   it("returns null on whitespace", () => {
     editor.setText("alpha beta\n");
-    expect(textAt(0, 5)).toBeNull();
+    assert.equal(textAt(0, 5), null);
   });
 
   it("returns null past the end of a line", () => {
@@ -75,40 +82,40 @@ describe("wordRangeAt", () => {
     // space right of a short line reports its last column. Answering there
     // would underline the final word of every line the pointer crossed.
     editor.setText("alpha\n");
-    expect(textAt(0, 5)).toBeNull();
-    expect(textAt(0, 40)).toBeNull();
+    assert.equal(textAt(0, 5), null);
+    assert.equal(textAt(0, 40), null);
   });
 
   it("returns null on an empty line", () => {
     editor.setText("\nalpha\n");
-    expect(textAt(0, 0)).toBeNull();
+    assert.equal(textAt(0, 0), null);
   });
 
   it("splits on the editor's non-word characters", () => {
     editor.setText("foo.bar(baz)\n");
-    expect(textAt(0, 1)).toBe("foo");
-    expect(textAt(0, 5)).toBe("bar");
-    expect(textAt(0, 9)).toBe("baz");
+    assert.equal(textAt(0, 1), "foo");
+    assert.equal(textAt(0, 5), "bar");
+    assert.equal(textAt(0, 9), "baz");
     // The punctuation itself is not a target.
-    expect(textAt(0, 3)).toBeNull();
-    expect(textAt(0, 7)).toBeNull();
+    assert.equal(textAt(0, 3), null);
+    assert.equal(textAt(0, 7), null);
   });
 
   it("honors a nonWordCharacters override", () => {
     // `-` is a word boundary by default, so a hyphenated identifier is two
     // words until the setting says otherwise.
     editor.setText("foo-bar\n");
-    expect(textAt(0, 1)).toBe("foo");
-    expect(textAt(0, 5)).toBe("bar");
+    assert.equal(textAt(0, 1), "foo");
+    assert.equal(textAt(0, 5), "bar");
 
     // Per-grammar word boundaries live under `language.*`, not `editor.*`.
     lumine.config.set("editor.nonWordCharacters", "()[]{}");
-    expect(textAt(0, 1)).toBe("foo-bar");
-    expect(textAt(0, 5)).toBe("foo-bar");
+    assert.equal(textAt(0, 1), "foo-bar");
+    assert.equal(textAt(0, 5), "foo-bar");
   });
 
   it("returns null for a row that does not exist", () => {
     editor.setText("alpha\n");
-    expect(wordRangeAt(editor, new Point(9, 0))).toBeNull();
+    assert.equal(wordRangeAt(editor, new Point(9, 0)), null);
   });
 });

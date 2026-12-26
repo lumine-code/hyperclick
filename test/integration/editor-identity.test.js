@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("node:path");
 const os = require("node:os");
 
@@ -8,18 +10,17 @@ describe("Hyperclick pending editor identity", () => {
   });
 
   let editor, element, lease, resolve, callback, asked;
-  beforeEach(async () => {
-    jasmine.useRealClock();
+  beforeEach(async (t) => {
     for (const method of ["openPath", "openExternal", "openApplication", "showItemInFolder"])
-      spyOn(lumine.shell, method).and.resolveTo();
-    spyOn(lumine.application, "openWindow").and.resolveTo();
+      t.mock.method(lumine.shell, method, async () => {});
+    t.mock.method(lumine.application, "openWindow", async () => {});
     await lumine.packages.activatePackage("hyperclick");
     editor = await lumine.workspace.open();
     editor.setText("alpha");
     editor.setCursorBufferPosition([0, 1]);
     element = lumine.views.getView(editor);
-    jasmine.attachToDOM(element);
-    callback = jasmine.createSpy("owned follow");
+    globalThis.attachToDOM(element);
+    callback = t.mock.fn();
     asked = 0;
     lease = lumine.packages.serviceHub.provide("hyperclick.provider", "1.0.0", {
       providerName: "owned identity",
@@ -43,7 +44,7 @@ describe("Hyperclick pending editor identity", () => {
       if (change === "grammar") {
         await lumine.packages.activatePackage("language-javascript");
         const grammar = lumine.grammars.grammarForScopeName("source.js");
-        expect(grammar).toBeTruthy();
+        assert.ok(grammar);
         editor.setGrammar(grammar);
       }
       lumine.commands.dispatch(element, "hyperclick:confirm-cursor");
@@ -54,17 +55,17 @@ describe("Hyperclick pending editor identity", () => {
       resolve();
       // Let the registry, lookup and public command completion settle.
       await new Promise((finish) => setTimeout(finish, 0));
-      expect(callback.calls.count()).toBe(change === "none" ? 1 : 0);
+      assert.equal(callback.mock.callCount(), change === "none" ? 1 : 0);
       if (change !== "none") {
         if (change === "grammar") {
-          expect(lumine.commands.canDispatch(element, "hyperclick:confirm-cursor")).toBeFalse();
+          assert.equal(lumine.commands.canDispatch(element, "hyperclick:confirm-cursor"), false);
           editor.setGrammar(lumine.grammars.grammarForScopeName("text.plain"));
         }
         lumine.commands.dispatch(element, "hyperclick:confirm-cursor");
         await conditionPromise(() => asked === 2);
         resolve();
         await new Promise((finish) => setTimeout(finish, 0));
-        expect(callback).toHaveBeenCalledTimes(1);
+        assert.equal(callback.mock.callCount(), 1);
       }
     });
   }

@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("hyperclick in editor windows", () => {
   // Analysis fixtures use a real grammar; None deliberately disables this package.
   beforeEach(async () => {
@@ -5,27 +7,26 @@ describe("hyperclick in editor windows", () => {
   });
 
   beforeEach(async () => {
-    jasmine.useRealClock();
-    jasmine.attachToDOM(lumine.workspace.getElement());
+    globalThis.attachToDOM(lumine.workspace.getElement());
     await lumine.packages.activatePackage("hyperclick");
   });
   afterEach(async () => {
     await lumine.packages.deactivatePackage("hyperclick");
     await lumine.workspace.discardEditorWindows();
   });
-  it("routes modifier gestures and DOM links through the auxiliary document", async () => {
+  it("routes modifier gestures and DOM links through the auxiliary document", async (t) => {
     const editor = await lumine.workspace.open();
     const extra = await lumine.workspace.detachItem(editor, { show: false });
     const main = lumine.packages.getActivePackage("hyperclick").mainModule;
     const control = main.editors.get(editor);
-    const modifier = spyOn(control, "didChangeModifier");
+    const modifier = t.mock.method(control, "didChangeModifier", () => {});
     const nativeWindow = extra.getDocument().defaultView;
     nativeWindow.dispatchEvent(new nativeWindow.KeyboardEvent("keyup", { key: "Alt" }));
-    expect(modifier).toHaveBeenCalled();
+    assert.ok(modifier.mock.callCount() > 0);
     const link = extra.getDocument().createElement("span");
     link.className = "native-dom-link";
     extra.getElement().appendChild(link);
-    const callback = jasmine.createSpy("follow");
+    const callback = t.mock.fn();
     const provider = main.consumeHyperclick({
       elementSelector: ".native-dom-link",
       getSuggestionForElement: (element) => ({ element, callback }),
@@ -34,10 +35,10 @@ describe("hyperclick in editor windows", () => {
     link.dispatchEvent(
       new nativeWindow.MouseEvent("mousedown", { bubbles: true, altKey: true, button: 0 }),
     );
-    await conditionPromise(() => callback.calls.count() === 1);
+    await conditionPromise(() => callback.mock.callCount() === 1);
     provider.dispose();
     link.remove();
     await lumine.workspace.attachWindow(extra);
-    expect(main.elementControllers.has(extra)).toBe(false);
+    assert.equal(main.elementControllers.has(extra), false);
   });
 });

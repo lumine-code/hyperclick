@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const { Point, Range } = require("lumine");
 
 // A workspace-hosted editor in a headless spec believes it is invisible, so the
@@ -7,7 +9,7 @@ function attachEditor(editor) {
   const element = lumine.views.getView(editor);
   element.style.height = "300px";
   element.style.width = "600px";
-  jasmine.attachToDOM(element);
+  globalThis.attachToDOM(element);
   element.getComponent().updateSync();
   return element;
 }
@@ -70,7 +72,8 @@ function clientPositionFor(editor, position) {
   const component = lumine.views.getView(editor).getComponent();
   const screenPosition = editor.screenPositionForBufferPosition(position);
   const landed = component.screenPositionForMouseEvent(clientPosition);
-  expect(`${landed.row},${landed.column}`).toBe(
+  assert.equal(
+    `${landed.row},${landed.column}`,
     `${screenPosition.row},${screenPosition.column}`,
     `synthesized pointer for ${position} landed elsewhere`,
   );
@@ -132,8 +135,6 @@ describe("hyperclick", () => {
   let editor, element, mainModule, provider, calls, asked;
 
   beforeEach(async () => {
-    jasmine.useRealClock();
-
     lumine.config.set("hyperclick.hoverDelay", 0);
 
     const pack = await lumine.packages.activatePackage("hyperclick");
@@ -177,7 +178,7 @@ describe("hyperclick", () => {
 
   describe("activation", () => {
     it("keeps a hidden editor's layout cold when a text edit moves its cursor", () => {
-      expect(mainModule.editors.has(editor)).toBe(true);
+      assert.equal(mainModule.editors.has(editor), true);
       editor.setText(("alpha beta gamma ".repeat(12) + "\n").repeat(2000));
       editor.setSoftWrapped(true);
       editor.setCursorBufferPosition([1500, 0], { autoscroll: false });
@@ -187,12 +188,12 @@ describe("hyperclick", () => {
       component.didHide();
       try {
         editor.update({ softWrapMaxColumn: 40 });
-        expect(editor.displayLayer.indexedBufferRowCount).toBeLessThan(64);
+        assert.ok(editor.displayLayer.indexedBufferRowCount < 64);
 
         editor.getBuffer().insert([1, 0], "prefix\n");
 
-        expect(editor.getCursorBufferPosition()).toEqual([1501, 0]);
-        expect(editor.displayLayer.indexedBufferRowCount).toBeLessThan(64);
+        assert.deepEqual(editor.getCursorBufferPosition().toArray(), [1501, 0]);
+        assert.ok(editor.displayLayer.indexedBufferRowCount < 64);
       } finally {
         element.style.removeProperty("display");
         component.didShow();
@@ -206,18 +207,18 @@ describe("hyperclick", () => {
       await lumine.packages.deactivatePackage("hyperclick");
       const pack = await lumine.packages.activatePackage("hyperclick");
 
-      expect(pack.mainActivated).toBe(true);
-      expect(pack.mainModule.editors.has(editor)).toBe(true);
+      assert.equal(pack.mainActivated, true);
+      assert.equal(pack.mainModule.editors.has(editor), true);
       // Service consumption is wired only once activation completes without
       // throwing, so a broken `activate` leaves every provider unregistered.
-      expect(typeof pack.mainModule.consumeHyperclick).toBe("function");
-      expect(pack.mainModule.registry).not.toBeUndefined();
+      assert.equal(typeof pack.mainModule.consumeHyperclick, "function");
+      assert.notEqual(pack.mainModule.registry, undefined);
     });
 
     it("stops watching an editor once it is destroyed", async () => {
-      expect(mainModule.editors.has(editor)).toBe(true);
+      assert.equal(mainModule.editors.has(editor), true);
       editor.destroy();
-      expect(mainModule.editors.has(editor)).toBe(false);
+      assert.equal(mainModule.editors.has(editor), false);
     });
 
     it("watches registered surfaces, but not hidden or mini input editors", () => {
@@ -232,13 +233,13 @@ describe("hyperclick", () => {
       const mini = lumine.workspace.buildTextEditor({ mini: true });
       const miniRegistration = lumine.textEditors.add(mini, { role: "input" });
 
-      expect(mainModule.editors.has(fragment)).toBe(true);
-      expect(mainModule.editors.has(viewer)).toBe(true);
-      expect(mainModule.editors.has(hidden)).toBe(false);
-      expect(mainModule.editors.has(mini)).toBe(false);
+      assert.equal(mainModule.editors.has(fragment), true);
+      assert.equal(mainModule.editors.has(viewer), true);
+      assert.equal(mainModule.editors.has(hidden), false);
+      assert.equal(mainModule.editors.has(mini), false);
 
       viewerRegistration.dispose();
-      expect(mainModule.editors.has(viewer)).toBe(false);
+      assert.equal(mainModule.editors.has(viewer), false);
       fragmentRegistration.dispose();
       miniRegistration.dispose();
       fragment.destroy();
@@ -259,15 +260,15 @@ describe("hyperclick", () => {
       lumine.config.set("hyperclick.hoverDelay", 60000);
       register();
       element.dispatchEvent(mouseEvent("mousemove", editor, [0, 2]));
-      expect(asked).toEqual([]);
-      expect(element.classList.contains("hyperclick")).toBe(false);
+      assert.deepEqual(asked, []);
+      assert.equal(element.classList.contains("hyperclick"), false);
 
       await pressModifier();
 
-      expect(asked).toEqual(["alpha"]);
-      expect(regionCount(element)).toBe(1);
-      expect(element.classList.contains("hyperclick")).toBe(true);
-      expect(getComputedStyle(element.querySelector(".scroll-view")).cursor).toBe("pointer");
+      assert.deepEqual(asked, ["alpha"]);
+      assert.equal(regionCount(element), 1);
+      assert.equal(element.classList.contains("hyperclick"), true);
+      assert.equal(getComputedStyle(element.querySelector(".scroll-view")).cursor, "pointer");
     });
 
     it("starts a scheduled mouse hover immediately when Alt is pressed", async () => {
@@ -275,14 +276,14 @@ describe("hyperclick", () => {
       register();
       element.dispatchEvent(mouseEvent("mousemove", editor, [0, 2], { altKey: true }));
       const controller = mainModule.editors.get(editor);
-      expect(asked).toEqual([]);
-      expect(controller.hoverTimer).not.toBeNull();
+      assert.deepEqual(asked, []);
+      assert.notEqual(controller.hoverTimer, null);
 
       await pressModifier();
 
-      expect(asked).toEqual(["alpha"]);
-      expect(controller.hoverTimer).toBeNull();
-      expect(regionCount(element)).toBe(1);
+      assert.deepEqual(asked, ["alpha"]);
+      assert.equal(controller.hoverTimer, null);
+      assert.equal(regionCount(element), 1);
     });
 
     it("restores the link when Alt is released and pressed again", async () => {
@@ -293,14 +294,14 @@ describe("hyperclick", () => {
 
       dispatchKey("keyup", { key: "Alt" });
       element.getComponent().updateSync();
-      expect(regionCount(element)).toBe(0);
-      expect(element.classList.contains("hyperclick")).toBe(false);
-      expect(getComputedStyle(element.querySelector(".scroll-view")).cursor).not.toBe("pointer");
+      assert.ok(regionCount(element) === 0);
+      assert.equal(element.classList.contains("hyperclick"), false);
+      assert.notEqual(getComputedStyle(element.querySelector(".scroll-view")).cursor, "pointer");
 
       await pressModifier();
 
-      expect(asked).toEqual(["alpha", "alpha"]);
-      expect(regionCount(element)).toBe(1);
+      assert.deepEqual(asked, ["alpha", "alpha"]);
+      assert.equal(regionCount(element), 1);
     });
 
     it("uses Alt even when the old modifier setting contains Ctrl", async () => {
@@ -309,13 +310,13 @@ describe("hyperclick", () => {
       element.dispatchEvent(mouseEvent("mousemove", editor, [0, 2]));
       await pressModifier({ key: "Control", ctrlKey: true });
       await pressModifier({ key: "Meta", metaKey: true });
-      expect(asked).toEqual([]);
-      expect(regionCount(element)).toBe(0);
-      expect(element.classList.contains("hyperclick")).toBe(false);
+      assert.deepEqual(asked, []);
+      assert.ok(regionCount(element) === 0);
+      assert.equal(element.classList.contains("hyperclick"), false);
 
       await pressModifier();
-      expect(asked).toEqual(["alpha"]);
-      expect(regionCount(element)).toBe(1);
+      assert.deepEqual(asked, ["alpha"]);
+      assert.equal(regionCount(element), 1);
     });
 
     it("leaves an unclaimed word alone", async () => {
@@ -323,17 +324,17 @@ describe("hyperclick", () => {
       element.dispatchEvent(mouseEvent("mousemove", editor, [0, 7]));
       await pressModifier();
 
-      expect(asked).toEqual(["beta"]);
-      expect(regionCount(element)).toBe(0);
-      expect(element.classList.contains("hyperclick")).toBe(false);
+      assert.deepEqual(asked, ["beta"]);
+      assert.ok(regionCount(element) === 0);
+      assert.equal(element.classList.contains("hyperclick"), false);
     });
 
     it("does nothing before the pointer enters the editor", async () => {
       register();
       await pressModifier();
 
-      expect(asked).toEqual([]);
-      expect(element.classList.contains("hyperclick")).toBe(false);
+      assert.deepEqual(asked, []);
+      assert.equal(element.classList.contains("hyperclick"), false);
     });
 
     for (const eventName of ["mouseleave", "blur"]) {
@@ -341,15 +342,15 @@ describe("hyperclick", () => {
         register();
         element.dispatchEvent(mouseEvent("mousemove", editor, [0, 2]));
         await pressModifier();
-        expect(regionCount(element)).toBe(1);
+        assert.equal(regionCount(element), 1);
         const target = eventName === "blur" ? window : element;
         target.dispatchEvent(new Event(eventName));
         element.getComponent().updateSync();
-        expect(regionCount(element)).toBe(0);
+        assert.ok(regionCount(element) === 0);
         await pressModifier();
 
-        expect(asked).toEqual(["alpha"]);
-        expect(element.classList.contains("hyperclick")).toBe(false);
+        assert.deepEqual(asked, ["alpha"]);
+        assert.equal(element.classList.contains("hyperclick"), false);
       });
     }
 
@@ -364,8 +365,8 @@ describe("hyperclick", () => {
       );
       await pressModifier();
 
-      expect(asked).toEqual(["alpha"]);
-      expect(regionCount(element)).toBe(1);
+      assert.deepEqual(asked, ["alpha"]);
+      assert.equal(regionCount(element), 1);
     });
 
     for (const cancellation of ["Alt release", "mouseleave", "blur", "destroy", "deactivate"]) {
@@ -379,7 +380,7 @@ describe("hyperclick", () => {
         element.dispatchEvent(mouseEvent("mousemove", editor, [0, 2]));
         await pressModifier();
         const request = mainModule.editors.get(editor).controller;
-        expect(typeof release).toBe("function");
+        assert.equal(typeof release, "function");
 
         if (cancellation === "Alt release") {
           dispatchKey("keyup", { key: "Alt" });
@@ -391,24 +392,24 @@ describe("hyperclick", () => {
           const target = cancellation === "blur" ? window : element;
           target.dispatchEvent(new Event(cancellation));
         }
-        expect(request.signal.aborted).toBe(true);
+        assert.equal(request.signal.aborted, true);
         release();
         await flushMicrotasks();
         if (cancellation !== "destroy") element.getComponent().updateSync();
 
-        expect(regionCount(element)).toBe(0);
-        expect(element.classList.contains("hyperclick")).toBe(false);
-        expect(calls).toEqual([]);
+        assert.ok(regionCount(element) === 0);
+        assert.equal(element.classList.contains("hyperclick"), false);
+        assert.deepEqual(calls, []);
       });
     }
 
     describe("when the document keymap handler stops propagation", () => {
       let stopAtDocument, bodyObserver, windowObserver;
 
-      beforeEach(() => {
+      beforeEach((t) => {
         stopAtDocument = (event) => event.stopImmediatePropagation();
-        bodyObserver = jasmine.createSpy("body observer");
-        windowObserver = jasmine.createSpy("window bubble observer");
+        bodyObserver = t.mock.fn();
+        windowObserver = t.mock.fn();
         for (const type of ["keydown", "keyup"]) {
           document.addEventListener(type, stopAtDocument);
           document.body.addEventListener(type, bodyObserver);
@@ -430,22 +431,22 @@ describe("hyperclick", () => {
         element.dispatchEvent(mouseEvent("mousemove", editor, [0, 2]));
 
         await pressModifier();
-        expect(regionCount(element)).toBe(1);
-        expect(getComputedStyle(element.querySelector(".scroll-view")).cursor).toBe("pointer");
+        assert.equal(regionCount(element), 1);
+        assert.equal(getComputedStyle(element.querySelector(".scroll-view")).cursor, "pointer");
         dispatchKey("keyup", { key: "Alt" });
         element.getComponent().updateSync();
-        expect(regionCount(element)).toBe(0);
-        expect(getComputedStyle(element.querySelector(".scroll-view")).cursor).not.toBe("pointer");
+        assert.ok(regionCount(element) === 0);
+        assert.notEqual(getComputedStyle(element.querySelector(".scroll-view")).cursor, "pointer");
         await pressModifier();
-        expect(regionCount(element)).toBe(1);
-        expect(asked).toEqual(["alpha", "alpha"]);
+        assert.equal(regionCount(element), 1);
+        assert.deepEqual(asked, ["alpha", "alpha"]);
 
         await pressModifier({ key: "Control", ctrlKey: true });
         await pressModifier({ key: "Meta", metaKey: true });
-        expect(regionCount(element)).toBe(0);
-        expect(asked).toEqual(["alpha", "alpha"]);
-        expect(bodyObserver).toHaveBeenCalledTimes(5);
-        expect(windowObserver).not.toHaveBeenCalled();
+        assert.ok(regionCount(element) === 0);
+        assert.deepEqual(asked, ["alpha", "alpha"]);
+        assert.equal(bodyObserver.mock.callCount(), 5);
+        assert.equal(windowObserver.mock.callCount(), 0);
       });
 
       it("cancels a pending answer on Alt release even when keyup cannot reach window bubbling", async () => {
@@ -459,15 +460,15 @@ describe("hyperclick", () => {
         await pressModifier();
         const request = mainModule.editors.get(editor).controller;
         dispatchKey("keyup", { key: "Alt" });
-        expect(request.signal.aborted).toBe(true);
+        assert.equal(request.signal.aborted, true);
         release();
         await flushMicrotasks();
         element.getComponent().updateSync();
 
-        expect(regionCount(element)).toBe(0);
-        expect(element.classList.contains("hyperclick")).toBe(false);
-        expect(bodyObserver).toHaveBeenCalledTimes(2);
-        expect(windowObserver).not.toHaveBeenCalled();
+        assert.ok(regionCount(element) === 0);
+        assert.equal(element.classList.contains("hyperclick"), false);
+        assert.equal(bodyObserver.mock.callCount(), 2);
+        assert.equal(windowObserver.mock.callCount(), 0);
       });
     });
   });
@@ -484,7 +485,7 @@ describe("hyperclick", () => {
         },
         () => `an underlined region (${renderState(element, mainModule, editor, asked)})`,
       );
-      expect(element.classList.contains("hyperclick")).toBe(true);
+      assert.equal(element.classList.contains("hyperclick"), true);
     });
 
     it("leaves a word no provider claims alone", async () => {
@@ -492,8 +493,8 @@ describe("hyperclick", () => {
       element.dispatchEvent(mouseEvent("mousemove", editor, [0, 7], { altKey: true }));
       await new Promise((resolve) => setTimeout(resolve, 50));
       element.getComponent().updateSync();
-      expect(regionCount(element)).toBe(0);
-      expect(element.classList.contains("hyperclick")).toBe(false);
+      assert.ok(regionCount(element) === 0);
+      assert.equal(element.classList.contains("hyperclick"), false);
     });
 
     it("does nothing without the modifier", async () => {
@@ -501,7 +502,7 @@ describe("hyperclick", () => {
       element.dispatchEvent(mouseEvent("mousemove", editor, [0, 2]));
       await new Promise((resolve) => setTimeout(resolve, 50));
       element.getComponent().updateSync();
-      expect(regionCount(element)).toBe(0);
+      assert.ok(regionCount(element) === 0);
     });
 
     for (const key of ["ctrlKey", "metaKey"]) {
@@ -511,10 +512,10 @@ describe("hyperclick", () => {
         await flushMicrotasks();
         element.getComponent().updateSync();
 
-        expect(asked).toEqual([]);
-        expect(regionCount(element)).toBe(0);
-        expect(element.classList.contains("hyperclick")).toBe(false);
-        expect(getComputedStyle(element.querySelector(".scroll-view")).cursor).not.toBe("pointer");
+        assert.deepEqual(asked, []);
+        assert.ok(regionCount(element) === 0);
+        assert.equal(element.classList.contains("hyperclick"), false);
+        assert.notEqual(getComputedStyle(element.querySelector(".scroll-view")).cursor, "pointer");
       });
     }
 
@@ -531,17 +532,18 @@ describe("hyperclick", () => {
         element.dispatchEvent(mouseEvent("mousemove", editor, [0, column], { altKey: true }));
         await flushMicrotasks();
         element.getComponent().updateSync();
-        expect(regionCount(element)).toBe(1);
-        expect(mainModule.editors.get(editor).suggestion.wordRange).toEqual(
+        assert.equal(regionCount(element), 1);
+        assert.deepEqual(
+          mainModule.editors.get(editor).suggestion.wordRange,
           new Range([0, word === "alpha" ? 0 : 6], [0, word === "alpha" ? 5 : 10]),
         );
       }
-      expect(asked).toEqual(["alpha", "beta"]);
+      assert.deepEqual(asked, ["alpha", "beta"]);
 
       element.dispatchEvent(mouseEvent("mousemove", editor, [0, 5], { altKey: true }));
       element.getComponent().updateSync();
-      expect(regionCount(element)).toBe(0);
-      expect(element.classList.contains("hyperclick")).toBe(false);
+      assert.ok(regionCount(element) === 0);
+      assert.equal(element.classList.contains("hyperclick"), false);
     });
 
     it("drops an answer for the previous word when the pointer moves on", async () => {
@@ -556,13 +558,13 @@ describe("hyperclick", () => {
       element.dispatchEvent(mouseEvent("mousemove", editor, [0, 2], { altKey: true }));
       const request = mainModule.editors.get(editor).controller;
       element.dispatchEvent(mouseEvent("mousemove", editor, [0, 7], { altKey: true }));
-      expect(request.signal.aborted).toBe(true);
+      assert.equal(request.signal.aborted, true);
       release();
       await flushMicrotasks();
       element.getComponent().updateSync();
 
-      expect(regionCount(element)).toBe(0);
-      expect(element.classList.contains("hyperclick")).toBe(false);
+      assert.ok(regionCount(element) === 0);
+      assert.equal(element.classList.contains("hyperclick"), false);
     });
 
     it("clears the affordance when the modifier is released", async () => {
@@ -579,18 +581,18 @@ describe("hyperclick", () => {
 
       dispatchKey("keyup", { key: "Alt" });
       element.getComponent().updateSync();
-      expect(regionCount(element)).toBe(0);
-      expect(element.classList.contains("hyperclick")).toBe(false);
+      assert.ok(regionCount(element) === 0);
+      assert.equal(element.classList.contains("hyperclick"), false);
     });
 
-    it("asks a provider once while the pointer stays inside one word", async () => {
-      spyOn(provider, "getSuggestionForWord").and.callThrough();
+    it("asks a provider once while the pointer stays inside one word", async (t) => {
+      t.mock.method(provider, "getSuggestionForWord");
       register();
       element.dispatchEvent(mouseEvent("mousemove", editor, [0, 1], { altKey: true }));
-      await conditionPromise(() => provider.getSuggestionForWord.calls.count() === 1);
+      await conditionPromise(() => provider.getSuggestionForWord.mock.callCount() === 1);
       element.dispatchEvent(mouseEvent("mousemove", editor, [0, 3], { altKey: true }));
       await new Promise((resolve) => setTimeout(resolve, 50));
-      expect(provider.getSuggestionForWord.calls.count()).toBe(1);
+      assert.equal(provider.getSuggestionForWord.mock.callCount(), 1);
     });
   });
 
@@ -612,9 +614,9 @@ describe("hyperclick", () => {
       element.dispatchEvent(event);
       await conditionPromise(() => calls.length === 1);
 
-      expect(calls).toEqual(["alpha"]);
-      expect(event.defaultPrevented).toBe(true);
-      expect(editor.getCursorBufferPosition().isEqual([1, 0])).toBe(true);
+      assert.deepEqual(calls, ["alpha"]);
+      assert.equal(event.defaultPrevented, true);
+      assert.equal(editor.getCursorBufferPosition().isEqual([1, 0]), true);
     });
 
     it("resolves a click that arrives before the hover lookup has answered", async () => {
@@ -630,7 +632,7 @@ describe("hyperclick", () => {
       await conditionPromise(() => !!release);
       release();
       await conditionPromise(() => calls.length === 1);
-      expect(event.defaultPrevented).toBe(true);
+      assert.equal(event.defaultPrevented, true);
     });
 
     it("cancels the pending hover timer before resolving a click", async () => {
@@ -638,16 +640,16 @@ describe("hyperclick", () => {
       register();
       element.dispatchEvent(mouseEvent("mousemove", editor, [0, 2], { altKey: true }));
       const controller = mainModule.editors.get(editor);
-      expect(controller.hoverTimer).not.toBeNull();
+      assert.notEqual(controller.hoverTimer, null);
 
       const event = mouseEvent("mousedown", editor, [0, 2], { altKey: true });
       element.dispatchEvent(event);
       await flushMicrotasks();
 
-      expect(asked).toEqual(["alpha"]);
-      expect(calls).toEqual(["alpha"]);
-      expect(controller.hoverTimer).toBeNull();
-      expect(event.defaultPrevented).toBe(true);
+      assert.deepEqual(asked, ["alpha"]);
+      assert.deepEqual(calls, ["alpha"]);
+      assert.equal(controller.hoverTimer, null);
+      assert.equal(event.defaultPrevented, true);
     });
 
     it("does not follow a delayed click answer after Alt is released", async () => {
@@ -663,8 +665,8 @@ describe("hyperclick", () => {
       release();
       await flushMicrotasks();
 
-      expect(calls).toEqual([]);
-      expect(element.classList.contains("hyperclick")).toBe(false);
+      assert.deepEqual(calls, []);
+      assert.equal(element.classList.contains("hyperclick"), false);
     });
 
     for (const options of [{}, { ctrlKey: true }, { metaKey: true }, { altKey: true, button: 2 }]) {
@@ -674,9 +676,9 @@ describe("hyperclick", () => {
         element.dispatchEvent(event);
         await flushMicrotasks();
 
-        expect(asked).toEqual([]);
-        expect(calls).toEqual([]);
-        expect(event.defaultPrevented).toBe(false);
+        assert.deepEqual(asked, []);
+        assert.deepEqual(calls, []);
+        assert.equal(event.defaultPrevented, false);
       });
     }
 
@@ -695,8 +697,8 @@ describe("hyperclick", () => {
       const event = mouseEvent("mousedown", editor, [0, 2]);
       element.dispatchEvent(event);
       await new Promise((resolve) => setTimeout(resolve, 50));
-      expect(calls).toEqual([]);
-      expect(event.defaultPrevented).toBe(false);
+      assert.deepEqual(calls, []);
+      assert.equal(event.defaultPrevented, false);
     });
   });
 
@@ -706,7 +708,7 @@ describe("hyperclick", () => {
       editor.setCursorBufferPosition([0, 2]);
       lumine.commands.dispatch(element, "hyperclick:confirm-cursor");
       await conditionPromise(() => calls.length === 1);
-      expect(calls).toEqual(["alpha"]);
+      assert.deepEqual(calls, ["alpha"]);
     });
 
     it("does nothing when no provider claims the word", async () => {
@@ -714,7 +716,7 @@ describe("hyperclick", () => {
       editor.setCursorBufferPosition([1, 2]);
       lumine.commands.dispatch(element, "hyperclick:confirm-cursor");
       await new Promise((resolve) => setTimeout(resolve, 50));
-      expect(calls).toEqual([]);
+      assert.deepEqual(calls, []);
     });
   });
 
@@ -742,7 +744,7 @@ describe("hyperclick", () => {
       editor.setCursorBufferPosition([1, 2]);
       lumine.commands.dispatch(element, "hyperclick:confirm-cursor");
       await conditionPromise(() => calls.length === 1);
-      expect(calls).toEqual(["high"]);
+      assert.deepEqual(calls, ["high"]);
     });
 
     it("falls through to the next provider when one declines", async () => {
@@ -757,10 +759,10 @@ describe("hyperclick", () => {
       editor.setCursorBufferPosition([0, 2]);
       lumine.commands.dispatch(element, "hyperclick:confirm-cursor");
       await conditionPromise(() => calls.length === 1);
-      expect(calls).toEqual(["alpha"]);
+      assert.deepEqual(calls, ["alpha"]);
     });
 
-    it("keeps asking after a provider throws", async () => {
+    it("keeps asking after a provider throws", async (t) => {
       const throwing = {
         priority: 5,
         providerName: "throwing",
@@ -768,14 +770,14 @@ describe("hyperclick", () => {
           throw new Error("boom");
         },
       };
-      spyOn(console, "error");
+      t.mock.method(console, "error", () => {});
       register(throwing);
       register();
 
       editor.setCursorBufferPosition([0, 2]);
       lumine.commands.dispatch(element, "hyperclick:confirm-cursor");
       await conditionPromise(() => calls.length === 1);
-      expect(console.error).toHaveBeenCalled();
+      assert.ok(console.error.mock.callCount() > 0);
     });
 
     it("stops asking a provider once its subscription is disposed", async () => {
@@ -785,7 +787,7 @@ describe("hyperclick", () => {
       editor.setCursorBufferPosition([0, 2]);
       lumine.commands.dispatch(element, "hyperclick:confirm-cursor");
       await new Promise((resolve) => setTimeout(resolve, 50));
-      expect(calls).toEqual([]);
+      assert.deepEqual(calls, []);
     });
 
     it("accepts an array of providers from one package", async () => {
@@ -821,7 +823,7 @@ describe("hyperclick", () => {
       jsEditor.setCursorBufferPosition([0, 4]);
       lumine.commands.dispatch(lumine.views.getView(jsEditor), "hyperclick:confirm-cursor");
       await new Promise((resolve) => setTimeout(resolve, 50));
-      expect(calls).toEqual([]);
+      assert.deepEqual(calls, []);
     });
   });
 
@@ -832,30 +834,30 @@ describe("hyperclick", () => {
       const controller = mainModule.editors.get(editor);
       const old = await controller.lookup(new Range([0, 0], [0, 5]));
       editor.setGrammar(lumine.grammars.nullGrammar);
-      expect(controller.markers).toEqual([]);
-      expect(await controller.confirm(old)).toBeFalse();
+      assert.deepEqual(controller.markers, []);
+      assert.equal(await controller.confirm(old), false);
       editor.setGrammar(grammar);
-      expect(await controller.confirm(old)).toBeFalse();
+      assert.equal(await controller.confirm(old), false);
       const fresh = await controller.lookup(new Range([0, 0], [0, 5]));
-      expect(await controller.confirm(fresh)).toBeTrue();
-      expect(calls).toEqual(["alpha"]);
+      assert.equal(await controller.confirm(fresh), true);
+      assert.deepEqual(calls, ["alpha"]);
     });
 
     it("clears displayed links immediately and refuses their cached callbacks", async () => {
       const subscription = register();
       const controller = mainModule.editors.get(editor);
       const suggestion = await controller.lookup(new Range([0, 0], [0, 5]));
-      expect(controller.suggestion).toBe(suggestion);
-      expect(controller.markers.length).toBe(1);
-      expect(element.classList.contains("hyperclick")).toBe(true);
+      assert.equal(controller.suggestion, suggestion);
+      assert.equal(controller.markers.length, 1);
+      assert.equal(element.classList.contains("hyperclick"), true);
 
       subscription.dispose();
 
-      expect(controller.suggestion).toBeNull();
-      expect(controller.markers).toEqual([]);
-      expect(element.classList.contains("hyperclick")).toBe(false);
-      expect(await controller.confirm(suggestion)).toBe(false);
-      expect(calls).toEqual([]);
+      assert.equal(controller.suggestion, null);
+      assert.deepEqual(controller.markers, []);
+      assert.equal(element.classList.contains("hyperclick"), false);
+      assert.equal(await controller.confirm(suggestion), false);
+      assert.deepEqual(calls, []);
     });
 
     it("preserves a displayed link when a different registration is removed", async () => {
@@ -866,24 +868,24 @@ describe("hyperclick", () => {
 
       unrelated.dispose();
 
-      expect(controller.suggestion).toBe(suggestion);
-      expect(controller.markers.length).toBe(1);
-      expect(element.classList.contains("hyperclick")).toBe(true);
+      assert.equal(controller.suggestion, suggestion);
+      assert.equal(controller.markers.length, 1);
+      assert.equal(element.classList.contains("hyperclick"), true);
     });
 
-    it("does not display an answer removed before the controller receives it", async () => {
+    it("does not display an answer removed before the controller receives it", async (t) => {
       const subscription = register();
       const controller = mainModule.editors.get(editor);
       const getSuggestion = controller.registry.getSuggestion.bind(controller.registry);
-      spyOn(controller.registry, "getSuggestion").and.callFake(async (...args) => {
+      t.mock.method(controller.registry, "getSuggestion", async (...args) => {
         const suggestion = await getSuggestion(...args);
         subscription.dispose();
         return suggestion;
       });
 
-      expect(await controller.lookup(new Range([0, 0], [0, 5]))).toBeNull();
-      expect(controller.suggestion).toBeNull();
-      expect(controller.markers).toEqual([]);
+      assert.equal(await controller.lookup(new Range([0, 0], [0, 5])), null);
+      assert.equal(controller.suggestion, null);
+      assert.deepEqual(controller.markers, []);
     });
 
     it("does not revive a cached callback when the same provider is registered again", async () => {
@@ -894,10 +896,10 @@ describe("hyperclick", () => {
       subscription.dispose();
       register();
 
-      expect(await controller.confirm(oldSuggestion)).toBe(false);
+      assert.equal(await controller.confirm(oldSuggestion), false);
       const newSuggestion = await controller.lookup(new Range([0, 0], [0, 5]));
-      expect(await controller.confirm(newSuggestion)).toBe(true);
-      expect(calls).toEqual(["alpha"]);
+      assert.equal(await controller.confirm(newSuggestion), true);
+      assert.deepEqual(calls, ["alpha"]);
     });
 
     for (const source of ["mouse", "keyboard"]) {
@@ -914,15 +916,15 @@ describe("hyperclick", () => {
           source === "mouse"
             ? controller.didMouseDown(mouseEvent("mousedown", editor, [0, 2], { altKey: true }))
             : controller.confirmCursor();
-        expect(release).toEqual(jasmine.any(Function));
+        assert.equal(typeof release, "function");
 
         subscription.dispose();
         release();
 
         const result = await following;
-        if (source === "keyboard") expect(result).toBe(false);
-        expect(calls).toEqual([]);
-        expect(controller.suggestion).toBeNull();
+        if (source === "keyboard") assert.equal(result, false);
+        assert.deepEqual(calls, []);
+        assert.equal(controller.suggestion, null);
       });
     }
   });
@@ -930,15 +932,15 @@ describe("hyperclick", () => {
   describe("callback failures", () => {
     for (const source of ["mouse", "keyboard"]) {
       for (const failure of ["throw", "rejection"]) {
-        it(`logs a ${failure} from a ${source} callback with its provider's name`, async () => {
+        it(`logs a ${failure} from a ${source} callback with its provider's name`, async (t) => {
           const error = new Error("could not follow alpha");
-          const callback = jasmine.createSpy("failed callback").and.callFake(() => {
+          const callback = t.mock.fn(() => {
             if (failure === "throw") throw error;
             return Promise.reject(error);
           });
           provider.getSuggestionForWord = (anEditor, text, range) => ({ range, callback });
           register();
-          spyOn(console, "error");
+          t.mock.method(console, "error", () => {});
           const controller = mainModule.editors.get(editor);
           editor.setCursorBufferPosition([0, 2]);
 
@@ -947,13 +949,13 @@ describe("hyperclick", () => {
               mouseEvent("mousedown", editor, [0, 2], { altKey: true }),
             );
           } else {
-            expect(await controller.confirmCursor()).toBe(true);
+            assert.equal(await controller.confirmCursor(), true);
           }
 
-          expect(callback).toHaveBeenCalledTimes(1);
-          expect(console.error).toHaveBeenCalledOnceWith(
-            "hyperclick provider stub failed to follow its suggestion:",
-            error,
+          assert.equal(callback.mock.callCount(), 1);
+          assert.deepEqual(
+            console.error.mock.calls.map((call) => call.arguments),
+            [["hyperclick provider stub failed to follow its suggestion:", error]],
           );
         });
       }
@@ -983,7 +985,7 @@ describe("hyperclick", () => {
         },
         () => `two underlined regions (${renderState(element, mainModule, editor, asked)})`,
       );
-      expect(regionCount(element)).toBe(2);
+      assert.equal(regionCount(element), 2);
     });
   });
 });

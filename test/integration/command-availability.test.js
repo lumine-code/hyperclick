@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("Hyperclick command availability", () => {
   // Analysis fixtures use a real grammar; None deliberately disables this package.
   beforeEach(async () => {
@@ -6,7 +8,7 @@ describe("Hyperclick command availability", () => {
 
   let main, editor, lease;
   beforeEach(async () => {
-    jasmine.attachToDOM(lumine.workspace.getElement());
+    globalThis.attachToDOM(lumine.workspace.getElement());
     main = (await lumine.packages.activatePackage("hyperclick")).mainModule;
     editor = await lumine.workspace.open();
   });
@@ -16,20 +18,21 @@ describe("Hyperclick command availability", () => {
     await lumine.packages.deactivatePackage("hyperclick");
     lease = null;
   });
-  it("requires a registered provider without running a provider lookup", () => {
-    const getSuggestionForWord = jasmine.createSpy("lookup");
-    expect(lumine.commands.canDispatch(editor.element, "hyperclick:confirm-cursor")).toBe(false);
+  it("requires a registered provider without running a provider lookup", (t) => {
+    const getSuggestionForWord = t.mock.fn();
+    assert.equal(lumine.commands.canDispatch(editor.element, "hyperclick:confirm-cursor"), false);
     lease = main.consumeHyperclick({ getSuggestionForWord });
-    expect(lumine.commands.canDispatch(editor.element, "hyperclick:confirm-cursor")).toBe(true);
+    assert.equal(lumine.commands.canDispatch(editor.element, "hyperclick:confirm-cursor"), true);
     lease.dispose();
-    expect(lumine.commands.canDispatch(editor.element, "hyperclick:confirm-cursor")).toBe(false);
-    expect(getSuggestionForWord).not.toHaveBeenCalled();
+    assert.equal(lumine.commands.canDispatch(editor.element, "hyperclick:confirm-cursor"), false);
+    assert.equal(getSuggestionForWord.mock.callCount(), 0);
   });
   it("does not advertise word navigation for an editor with no controller", () => {
     lease = main.consumeHyperclick({ getSuggestionForWord() {} });
     const unobserved = lumine.workspace.buildTextEditor();
     lumine.workspace.getElement().appendChild(unobserved.element);
-    expect(lumine.commands.canDispatch(unobserved.element, "hyperclick:confirm-cursor")).toBe(
+    assert.equal(
+      lumine.commands.canDispatch(unobserved.element, "hyperclick:confirm-cursor"),
       false,
     );
     unobserved.destroy();
