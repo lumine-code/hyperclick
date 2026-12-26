@@ -177,10 +177,7 @@ describe("hyperclick provider registrations", () => {
     const answer = deferred();
     const newCallback = t.mock.fn();
     provider.getSuggestionForWord.mock.mockImplementation(
-      (
-        (values) => () =>
-          values.shift()
-      )([
+      globalThis.mockResult.sequence([
         answer.promise,
         {
           range,
