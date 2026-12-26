@@ -215,7 +215,7 @@ describe("hyperclick", () => {
       assert.notEqual(pack.mainModule.registry, undefined);
     });
 
-    it("stops watching an editor once it is destroyed", async () => {
+    it("stops watching an editor once it is destroyed", () => {
       assert.equal(mainModule.editors.has(editor), true);
       editor.destroy();
       assert.equal(mainModule.editors.has(editor), false);
@@ -294,7 +294,7 @@ describe("hyperclick", () => {
 
       dispatchKey("keyup", { key: "Alt" });
       element.getComponent().updateSync();
-      assert.ok(regionCount(element) === 0);
+      assert.equal(regionCount(element), 0);
       assert.equal(element.classList.contains("hyperclick"), false);
       assert.notEqual(getComputedStyle(element.querySelector(".scroll-view")).cursor, "pointer");
 
@@ -311,7 +311,7 @@ describe("hyperclick", () => {
       await pressModifier({ key: "Control", ctrlKey: true });
       await pressModifier({ key: "Meta", metaKey: true });
       assert.deepEqual(asked, []);
-      assert.ok(regionCount(element) === 0);
+      assert.equal(regionCount(element), 0);
       assert.equal(element.classList.contains("hyperclick"), false);
 
       await pressModifier();
@@ -325,7 +325,7 @@ describe("hyperclick", () => {
       await pressModifier();
 
       assert.deepEqual(asked, ["beta"]);
-      assert.ok(regionCount(element) === 0);
+      assert.equal(regionCount(element), 0);
       assert.equal(element.classList.contains("hyperclick"), false);
     });
 
@@ -346,7 +346,7 @@ describe("hyperclick", () => {
         const target = eventName === "blur" ? window : element;
         target.dispatchEvent(new Event(eventName));
         element.getComponent().updateSync();
-        assert.ok(regionCount(element) === 0);
+        assert.equal(regionCount(element), 0);
         await pressModifier();
 
         assert.deepEqual(asked, ["alpha"]);
@@ -397,7 +397,7 @@ describe("hyperclick", () => {
         await flushMicrotasks();
         if (cancellation !== "destroy") element.getComponent().updateSync();
 
-        assert.ok(regionCount(element) === 0);
+        assert.equal(regionCount(element), 0);
         assert.equal(element.classList.contains("hyperclick"), false);
         assert.deepEqual(calls, []);
       });
@@ -435,7 +435,7 @@ describe("hyperclick", () => {
         assert.equal(getComputedStyle(element.querySelector(".scroll-view")).cursor, "pointer");
         dispatchKey("keyup", { key: "Alt" });
         element.getComponent().updateSync();
-        assert.ok(regionCount(element) === 0);
+        assert.equal(regionCount(element), 0);
         assert.notEqual(getComputedStyle(element.querySelector(".scroll-view")).cursor, "pointer");
         await pressModifier();
         assert.equal(regionCount(element), 1);
@@ -443,7 +443,7 @@ describe("hyperclick", () => {
 
         await pressModifier({ key: "Control", ctrlKey: true });
         await pressModifier({ key: "Meta", metaKey: true });
-        assert.ok(regionCount(element) === 0);
+        assert.equal(regionCount(element), 0);
         assert.deepEqual(asked, ["alpha", "alpha"]);
         assert.equal(bodyObserver.mock.callCount(), 5);
         assert.equal(windowObserver.mock.callCount(), 0);
@@ -465,7 +465,7 @@ describe("hyperclick", () => {
         await flushMicrotasks();
         element.getComponent().updateSync();
 
-        assert.ok(regionCount(element) === 0);
+        assert.equal(regionCount(element), 0);
         assert.equal(element.classList.contains("hyperclick"), false);
         assert.equal(bodyObserver.mock.callCount(), 2);
         assert.equal(windowObserver.mock.callCount(), 0);
@@ -493,7 +493,7 @@ describe("hyperclick", () => {
       element.dispatchEvent(mouseEvent("mousemove", editor, [0, 7], { altKey: true }));
       await new Promise((resolve) => setTimeout(resolve, 50));
       element.getComponent().updateSync();
-      assert.ok(regionCount(element) === 0);
+      assert.equal(regionCount(element), 0);
       assert.equal(element.classList.contains("hyperclick"), false);
     });
 
@@ -502,7 +502,7 @@ describe("hyperclick", () => {
       element.dispatchEvent(mouseEvent("mousemove", editor, [0, 2]));
       await new Promise((resolve) => setTimeout(resolve, 50));
       element.getComponent().updateSync();
-      assert.ok(regionCount(element) === 0);
+      assert.equal(regionCount(element), 0);
     });
 
     for (const key of ["ctrlKey", "metaKey"]) {
@@ -513,7 +513,7 @@ describe("hyperclick", () => {
         element.getComponent().updateSync();
 
         assert.deepEqual(asked, []);
-        assert.ok(regionCount(element) === 0);
+        assert.equal(regionCount(element), 0);
         assert.equal(element.classList.contains("hyperclick"), false);
         assert.notEqual(getComputedStyle(element.querySelector(".scroll-view")).cursor, "pointer");
       });
@@ -542,7 +542,7 @@ describe("hyperclick", () => {
 
       element.dispatchEvent(mouseEvent("mousemove", editor, [0, 5], { altKey: true }));
       element.getComponent().updateSync();
-      assert.ok(regionCount(element) === 0);
+      assert.equal(regionCount(element), 0);
       assert.equal(element.classList.contains("hyperclick"), false);
     });
 
@@ -563,7 +563,7 @@ describe("hyperclick", () => {
       await flushMicrotasks();
       element.getComponent().updateSync();
 
-      assert.ok(regionCount(element) === 0);
+      assert.equal(regionCount(element), 0);
       assert.equal(element.classList.contains("hyperclick"), false);
     });
 
@@ -581,7 +581,7 @@ describe("hyperclick", () => {
 
       dispatchKey("keyup", { key: "Alt" });
       element.getComponent().updateSync();
-      assert.ok(regionCount(element) === 0);
+      assert.equal(regionCount(element), 0);
       assert.equal(element.classList.contains("hyperclick"), false);
     });
 
@@ -953,10 +953,9 @@ describe("hyperclick", () => {
           }
 
           assert.equal(callback.mock.callCount(), 1);
-          assert.deepEqual(
-            console.error.mock.calls.map((call) => call.arguments),
-            [["hyperclick provider stub failed to follow its suggestion:", error]],
-          );
+          assert.deepEqual(globalThis.callArgs(console.error), [
+            ["hyperclick provider stub failed to follow its suggestion:", error],
+          ]);
         });
       }
     }

@@ -63,7 +63,7 @@ describe("hyperclick provider registrations", () => {
     answer.resolve({ range, callback });
 
     assert.equal(await request, null);
-    assert.ok(registry.size === 0);
+    assert.equal(registry.size, 0);
     assert.equal(callback.mock.callCount(), 0);
   });
 
@@ -215,7 +215,7 @@ describe("hyperclick provider registrations", () => {
     assert.equal((await lookup()).registration, firstSuggestion.registration);
 
     firstSubscription.dispose();
-    assert.ok(registry.size === 0);
+    assert.equal(registry.size, 0);
     assert.equal(registry.isRegistered(firstSuggestion.registration), false);
   });
 
@@ -228,10 +228,7 @@ describe("hyperclick provider registrations", () => {
     subscription.dispose();
     subscription.dispose();
 
-    assert.deepEqual(
-      removed.mock.calls.map((call) => call.arguments),
-      [[suggestion.registration]],
-    );
+    assert.deepEqual(globalThis.callArgs(removed), [[suggestion.registration]]);
     assert.equal(registry.isRegistered(suggestion.registration), false);
   });
 
@@ -263,7 +260,7 @@ describe("hyperclick provider registrations", () => {
     answer.resolve({ range, callback });
 
     assert.equal(await request, null);
-    assert.ok(registry.size === 0);
+    assert.equal(registry.size, 0);
     assert.equal(nextProvider.getSuggestionForWord.mock.callCount(), 0);
   });
 });
