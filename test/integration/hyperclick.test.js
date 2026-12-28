@@ -250,6 +250,19 @@ describe("hyperclick", () => {
   });
 
   describe("when Alt changes under a stationary pointer", () => {
+    it("keeps the editor class untouched during ordinary pointer movement", () => {
+      const observer = new MutationObserver(() => {});
+      observer.observe(element, { attributeFilter: ["class"] });
+      try {
+        for (const column of [1, 2, 3, 2, 1]) {
+          element.dispatchEvent(mouseEvent("mousemove", editor, [0, column], { buttons: 1 }));
+        }
+        assert.deepEqual(observer.takeRecords(), []);
+      } finally {
+        observer.disconnect();
+      }
+    });
+
     async function pressModifier(options = { key: "Alt", altKey: true }) {
       dispatchKey("keydown", options);
       await flushMicrotasks();
