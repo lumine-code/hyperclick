@@ -165,6 +165,17 @@ describe("hyperclick rendered DOM locations", () => {
     assert.equal(follow.mock.callCount(), 0);
   });
 
+  it("keeps a pending Alt click while the pointer moves within the same DOM target", async () => {
+    const answer = Promise.withResolvers();
+    lookup.mock.mockImplementation(() => answer.promise);
+    mouse("mousedown", { altKey: true });
+    mouse("mousemove", { altKey: true, buttons: 1 });
+    answer.resolve({ element: link, callback: follow });
+    await flush();
+    assert.equal(follow.mock.callCount(), 1);
+    assert.equal(lookup.mock.callCount(), 1);
+  });
+
   it("checks a stationary pointer immediately when Alt is pressed", async (t) => {
     lumine.config.set("hyperclick.hoverDelay", 10000);
     t.mock.method(document, "elementFromPoint", () => child);
@@ -180,12 +191,14 @@ describe("hyperclick rendered DOM locations", () => {
   it("ignores key repeats and unrelated Alt chords over a stationary DOM target", async (t) => {
     const hit = t.mock.method(document, "elementFromPoint", () => child);
     mouse("mousemove");
+    const target = t.mock.method(main.elementController.registry, "elementTarget");
     key("keydown", { key: "PageDown", altKey: true });
     key("keydown", { key: "PageDown", altKey: true, repeat: true });
     key("keyup", { key: "PageDown", altKey: true });
     key("keydown", { key: "Alt", altKey: true, repeat: true });
     await flush();
     assert.equal(hit.mock.callCount(), 0);
+    assert.equal(target.mock.callCount(), 0);
     assert.equal(lookup.mock.callCount(), 0);
   });
 

@@ -284,6 +284,15 @@ describe("hyperclick", () => {
       assert.deepEqual(asked, ["alpha"]);
     });
 
+    it("leaves idle editor controllers untouched by ordinary typing", (t) => {
+      const controller = mainModule.editors.get(editor);
+      controller.didLeave();
+      const modifiers = t.mock.method(controller, "didChangeModifier");
+      dispatchKey("keydown", { key: "a" });
+      dispatchKey("keyup", { key: "a" });
+      assert.equal(modifiers.mock.callCount(), 0);
+    });
+
     it("clears the old word while scrolling and resumes hover after the gesture", async () => {
       register();
       editor.setText("alpha beta\n".repeat(80));
@@ -706,6 +715,20 @@ describe("hyperclick", () => {
       assert.deepEqual(calls, ["alpha"]);
       assert.equal(controller.hoverTimer, null);
       assert.equal(event.defaultPrevented, true);
+    });
+
+    it("keeps a pending Alt click when the held pointer moves within the word", async () => {
+      const answer = Promise.withResolvers();
+      provider.getSuggestionForWord = () => answer.promise;
+      register();
+      const controller = mainModule.editors.get(editor);
+      const click = controller.didMouseDown(
+        mouseEvent("mousedown", editor, [0, 2], { altKey: true }),
+      );
+      element.dispatchEvent(mouseEvent("mousemove", editor, [0, 3], { altKey: true, buttons: 1 }));
+      answer.resolve({ range: new Range([0, 0], [0, 5]), callback: () => calls.push("alpha") });
+      await click;
+      assert.deepEqual(calls, ["alpha"]);
     });
 
     it("does not follow a delayed click answer after Alt is released", async () => {
