@@ -269,6 +269,49 @@ describe("hyperclick", () => {
       element.getComponent().updateSync();
     }
 
+    it("does not resolve the word again on Alt chords or repeats", async () => {
+      register();
+      element.dispatchEvent(mouseEvent("mousemove", editor, [0, 2]));
+      for (const key of ["PageDown", "PageUp"]) {
+        dispatchKey("keydown", { key, altKey: true });
+        dispatchKey("keydown", { key, altKey: true, repeat: true });
+        dispatchKey("keyup", { key, altKey: true });
+      }
+      dispatchKey("keydown", { key: "Alt", altKey: true, repeat: true });
+      await flushMicrotasks();
+      assert.deepEqual(asked, []);
+      await pressModifier();
+      assert.deepEqual(asked, ["alpha"]);
+    });
+
+    it("clears the old word while scrolling and resumes hover after the gesture", async () => {
+      register();
+      editor.setText("alpha beta\n".repeat(80));
+      const component = element.getComponent();
+      component.updateSync();
+      const point = mouseEvent("mousemove", editor, [0, 2], { altKey: true });
+      element.dispatchEvent(point);
+      await flushMicrotasks();
+      assert.ok(element.classList.contains("hyperclick"));
+      await lumine.commands.dispatch(element, "editor:scroll-down");
+      assert.ok(component.scrollAnimator.isAnimating());
+      assert.equal(element.classList.contains("hyperclick"), false);
+      element.dispatchEvent(point);
+      await flushMicrotasks();
+      assert.deepEqual(asked, ["alpha"]);
+      component.scrollAnimator.finish();
+      element.setScrollTop(0);
+      component.updateSync();
+      element.dispatchEvent(mouseEvent("mousemove", editor, [0, 2], { altKey: true, buttons: 1 }));
+      await flushMicrotasks();
+      assert.deepEqual(asked, ["alpha"]);
+      element.dispatchEvent(point);
+      await flushMicrotasks();
+      assert.deepEqual(asked, ["alpha", "alpha"]);
+      element.setScrollTop(100);
+      assert.equal(element.classList.contains("hyperclick"), false);
+    });
+
     it("shows the link and pointer cursor without another mousemove", async () => {
       lumine.config.set("hyperclick.hoverDelay", 60000);
       register();

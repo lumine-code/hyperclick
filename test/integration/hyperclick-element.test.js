@@ -177,6 +177,18 @@ describe("hyperclick rendered DOM locations", () => {
     assert.equal(main.elementController.hoverTimer, null);
   });
 
+  it("ignores key repeats and unrelated Alt chords over a stationary DOM target", async (t) => {
+    const hit = t.mock.method(document, "elementFromPoint", () => child);
+    mouse("mousemove");
+    key("keydown", { key: "PageDown", altKey: true });
+    key("keydown", { key: "PageDown", altKey: true, repeat: true });
+    key("keyup", { key: "PageDown", altKey: true });
+    key("keydown", { key: "Alt", altKey: true, repeat: true });
+    await flush();
+    assert.equal(hit.mock.callCount(), 0);
+    assert.equal(lookup.mock.callCount(), 0);
+  });
+
   it("aborts a pending lookup and drops its answer when Alt is released", async () => {
     const answer = Promise.withResolvers();
     lookup.mock.mockImplementation(() => answer.promise);
