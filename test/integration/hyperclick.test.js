@@ -336,6 +336,21 @@ describe("hyperclick", () => {
       assert.equal(getComputedStyle(element.querySelector(".scroll-view")).cursor, "pointer");
     });
 
+    it("keeps the link cursor out of unrelated token trees", async () => {
+      register();
+      editor.setText("alpha beta\n".repeat(12));
+      element.getComponent().updateSync();
+      element.dispatchEvent(mouseEvent("mousemove", editor, [0, 2]));
+      await pressModifier();
+      assert.equal(getComputedStyle(element.querySelector(".scroll-view")).cursor, "pointer");
+      const rows = element.querySelectorAll(".line[data-editor-line]");
+      assert.ok(rows.length >= 2);
+      for (const row of rows) {
+        const token = row.querySelector("span");
+        assert.equal(getComputedStyle(token).cursor, row.matches(":hover") ? "pointer" : "text");
+      }
+    });
+
     it("starts a scheduled mouse hover immediately when Alt is pressed", async () => {
       lumine.config.set("hyperclick.hoverDelay", 60000);
       register();

@@ -14,6 +14,12 @@ lumine-text-editor.hyperclick .scroll-view {
   cursor: pointer;
 }
 
+/* Only the row under the pointer needs to pass the link cursor on to its
+   tokens. Leave explicit cursor styles on decorations and widgets in charge. */
+:where(lumine-text-editor.hyperclick .line[data-editor-line]:not(:hover)) {
+  cursor: text;
+}
+
 /* DOM targets use the same temporary affordance as buffer suggestions. */
 .hyperclick-dom-link {
   cursor: pointer;
