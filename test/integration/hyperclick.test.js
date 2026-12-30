@@ -601,6 +601,63 @@ describe("hyperclick", () => {
   });
 
   describe("when the pointer moves with the modifier held", () => {
+    it("keeps the original markers across punctuation and the other parts of a link", async (t) => {
+      editor.setText("alpha.beta tail\ngamma");
+      const component = element.getComponent();
+      component.updateSync();
+      register({
+        getSuggestionForWord(_editor, text) {
+          asked.push(text);
+          return {
+            range: [new Range([0, 0], [0, 10]), new Range([1, 0], [1, 5])],
+            callback: () => calls.push(text),
+          };
+        },
+      });
+      const controller = mainModule.editors.get(editor);
+      const move = (position) =>
+        element.dispatchEvent(mouseEvent("mousemove", editor, position, { altKey: true }));
+      move([0, 2]);
+      await flushMicrotasks();
+      component.updateSync();
+      assert.equal(regionCount(element), 2);
+      const markers = controller.markers.slice();
+      const read = t.mock.method(editor, "getTextInBufferRange");
+      lumine.config.set("hyperclick.hoverDelay", 60000);
+      for (const point of [
+        [0, 5],
+        [0, 7],
+        [1, 0],
+        [1, 4],
+      ]) {
+        move(point);
+        component.updateSync();
+        assert.equal(regionCount(element), 2);
+        assert.ok(
+          markers.every((marker, index) => controller.markers[index] === marker),
+          "kept both markers",
+        );
+        assert.equal(controller.hoverTimer, null);
+      }
+      assert.equal(read.mock.callCount(), 0);
+      assert.deepEqual(asked, ["alpha"]);
+      element.dispatchEvent(mouseEvent("mousedown", editor, [1, 2], { altKey: true }));
+      assert.deepEqual(calls, ["alpha"]);
+    });
+
+    it("uses the mouse target without another document hit test or a second word read", (t) => {
+      register();
+      lumine.config.set("hyperclick.hoverDelay", 60000);
+      const events = [1, 2, 4].map((column) =>
+        mouseEvent("mousemove", editor, [0, column], { altKey: true }),
+      );
+      const hit = t.mock.method(document, "elementFromPoint");
+      const read = t.mock.method(editor, "getTextInBufferRange");
+      for (const event of events) element.dispatchEvent(event);
+      assert.equal(hit.mock.callCount(), 0);
+      assert.equal(read.mock.callCount(), 1);
+    });
+
     it("underlines a word a provider claims", async () => {
       register();
       const hover = hoverAt(element, editor, [0, 2]);
@@ -724,6 +781,49 @@ describe("hyperclick", () => {
   });
 
   describe("when a claimed word is clicked with the modifier held", () => {
+    it("leaves editor gestures alone when only rendered targets are registered", async (t) => {
+      register({ elementSelector: ".output-link", getSuggestionForElement() {} });
+      const controller = mainModule.editors.get(editor);
+      const hit = t.mock.method(controller, "bufferPositionForEvent");
+      const event = mouseEvent("mousedown", editor, [0, 1], { altKey: true });
+      controller.didMouseMove(mouseEvent("mousemove", editor, [0, 1], { altKey: true }));
+      await controller.didMouseDown(event);
+      assert.equal(hit.mock.callCount(), 0);
+      assert.equal(event.defaultPrevented, false);
+      assert.equal(lumine.commands.canDispatch(element, "hyperclick:confirm-cursor"), false);
+    });
+
+    for (const cancel of [false, true]) {
+      it(`promotes a pending hover to a click without painting it (cancel: ${cancel})`, async (t) => {
+        const answer = Promise.withResolvers();
+        const lookup = t.mock.fn(() => answer.promise);
+        register({ getSuggestionForWord: lookup });
+        const mark = t.mock.method(editor, "markBufferRange");
+        element.dispatchEvent(mouseEvent("mousemove", editor, [0, 1], { altKey: true }));
+        const click = mainModule.editors
+          .get(editor)
+          .didMouseDown(mouseEvent("mousedown", editor, [0, 3], { altKey: true }));
+        assert.equal(lookup.mock.callCount(), 1);
+        if (cancel) dispatchKey("keyup", { key: "Alt" });
+        assert.equal(lookup.mock.calls[0].arguments[3].signal.aborted, cancel);
+        answer.resolve({ range: new Range([0, 0], [0, 5]), callback: () => calls.push("alpha") });
+        await click;
+        assert.deepEqual(calls, cancel ? [] : ["alpha"]);
+        assert.equal(mark.mock.callCount(), 0);
+      });
+    }
+
+    it("does not follow a cached link at its exclusive end", async () => {
+      register();
+      const controller = mainModule.editors.get(editor);
+      await controller.lookup(new Range([0, 0], [0, 5]));
+      const event = mouseEvent("mousedown", editor, [0, 5], { altKey: true });
+      await controller.didMouseDown(event);
+      assert.equal(event.defaultPrevented, false);
+      assert.deepEqual(calls, []);
+      assert.equal(controller.suggestion, null);
+    });
+
     it("runs the callback and does not move the cursor", async () => {
       register();
       editor.setCursorBufferPosition([1, 0]);

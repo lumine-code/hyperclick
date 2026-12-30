@@ -37,4 +37,12 @@ describe("Hyperclick command availability", () => {
     );
     unobserved.destroy();
   });
+
+  it("checks a saved editor element without creating a model", (t) => {
+    lease = main.consumeHyperclick({ getSuggestionForWord() {} });
+    const dormant = document.createElement("lumine-text-editor");
+    const build = t.mock.method(lumine.workspace, "buildTextEditor");
+    assert.equal(lumine.commands.canDispatch(dormant, "hyperclick:confirm-cursor"), false);
+    assert.equal(build.mock.callCount(), 0);
+  });
 });

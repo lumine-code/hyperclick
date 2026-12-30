@@ -1,6 +1,5 @@
 const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { Range } = require("lumine");
 
 async function flush() {
   for (let index = 0; index < 10; index++) await Promise.resolve();
@@ -109,6 +108,95 @@ describe("hyperclick rendered DOM locations", () => {
     assert.equal(link.classList.contains("hyperclick-dom-link"), false);
     assert.equal(down.defaultPrevented, false);
     assert.equal(click.defaultPrevented, false);
+  });
+
+  it("observes only an active target and its path to the workspace", async (t) => {
+    const mutations = t.mock.method(main.elementController, "didMutate");
+    const other = document.createElement("div");
+    surface.append(other);
+    child.textContent = "Idle link";
+    await flush();
+    assert.equal(mutations.mock.callCount(), 0);
+    await hover();
+    mutations.mock.resetCalls();
+    other.textContent = "Unrelated output";
+    other.dispatchEvent(new Event("scroll"));
+    await flush();
+    assert.equal(mutations.mock.callCount(), 0);
+    assert.ok(link.classList.contains("hyperclick-dom-link"));
+    surface.remove();
+    root.append(surface);
+    await flush();
+    assert.ok(!link.classList.contains("hyperclick-dom-link"));
+    mutations.mock.resetCalls();
+    child.textContent = "Idle again";
+    await flush();
+    assert.equal(mutations.mock.callCount(), 0);
+  });
+
+  it("keeps the link box stable and reuses a current suggestion on click", async () => {
+    link.style.display = "inline-block";
+    const before = link.getBoundingClientRect();
+    assert.ok(before.height > 0);
+    await hover();
+    assert.ok(link.classList.contains("hyperclick-dom-link"));
+    assert.equal(link.getBoundingClientRect().height, before.height);
+    mouse("mousedown", { altKey: true });
+    await flush();
+    assert.equal(lookup.mock.callCount(), 1);
+    assert.equal(follow.mock.callCount(), 1);
+  });
+
+  it("rechecks a reused target even before the mutation callback runs", async (t) => {
+    await hover();
+    const next = t.mock.fn();
+    lookup.mock.mockImplementation(() => ({ element: link, callback: next }));
+    child.firstChild.data = "New destination";
+    mouse("mousedown", { altKey: true });
+    await flush();
+    assert.equal(follow.mock.callCount(), 0);
+    assert.equal(next.mock.callCount(), 1);
+  });
+
+  it("follows a pending hover without starting a second lookup or flashing a class", async () => {
+    const answer = Promise.withResolvers();
+    lookup.mock.mockImplementation(() => answer.promise);
+    const changes = [];
+    const observer = new MutationObserver((records) => changes.push(...records));
+    observer.observe(link, { attributeFilter: ["class"] });
+    try {
+      await hover();
+      mouse("mousedown", { altKey: true });
+      answer.resolve({ element: link, callback: follow });
+      await flush();
+      assert.equal(lookup.mock.callCount(), 1);
+      assert.equal(follow.mock.callCount(), 1);
+      assert.equal(changes.length, 0);
+    } finally {
+      observer.disconnect();
+    }
+  });
+
+  it("keeps a fallback ancestor underlined across moves over a declining child", async (t) => {
+    lookup.mock.mockImplementation(() => null);
+    const fallback = t.mock.fn(() => ({ element: surface, callback: follow }));
+    const lease = main.consumeHyperclick({
+      priority: -1,
+      elementSelector: ".dom-contract-surface",
+      getSuggestionForElement: fallback,
+    });
+    try {
+      await hover();
+      assert.ok(surface.classList.contains("hyperclick-dom-link"));
+      mouse("mousemove", { altKey: true });
+      assert.ok(surface.classList.contains("hyperclick-dom-link"));
+      await flush();
+      assert.equal(fallback.mock.callCount(), 1);
+      surface.dispatchEvent(new Event("scroll"));
+      assert.ok(!surface.classList.contains("hyperclick-dom-link"));
+    } finally {
+      lease.dispose();
+    }
   });
 
   it("waits for the configured Alt hover delay before offering a DOM affordance", async () => {
@@ -349,8 +437,7 @@ describe("hyperclick rendered DOM locations", () => {
     const wordLookup = t.mock.fn();
     const words = main.consumeHyperclick({ getSuggestionForWord: wordLookup });
     try {
-      const pendingResult = new Range([0, 0], [0, 5]);
-      const range = t.mock.method(controller, "wordRangeForEvent", () => pendingResult);
+      const range = t.mock.method(controller, "bufferPositionForEvent", () => null);
       mouse("mousemove", { altKey: true }, boundary);
       mouse("mousedown", { altKey: true }, boundary);
       key("keydown", { key: "Alt", altKey: true });

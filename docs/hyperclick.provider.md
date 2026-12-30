@@ -81,6 +81,8 @@ Optional:
 
 The suggestion's `range` is what gets underlined, and does not have to equal the range you were asked about. Give an array to underline several ranges as one link. `callback` runs when the user follows it and may return a Promise. Synchronous errors and Promise rejections are logged with the provider's name; the returned value does not change whether the click was claimed.
 
+Moving within the returned ranges keeps the same suggestion, including over punctuation inside a range. Each range includes its start and excludes its end. A click on a word or element with a lookup in progress uses that request and follows the answer without briefly showing a new underline.
+
 DOM suggestions return the exact matched `element` instead of a buffer range. Only connected targets inside the workspace are accepted. `isCurrent`, when present, is checked before offering and following a cached destination; a producer should use it to guard the source, kernel and registration generation that produced the location. Render normal selectable text without its own navigation handler, permanent pointer cursor, underline or tooltip. Hyperclick owns hover delay, Alt-left-click and temporary styling. A focusable target may be followed with Enter, like the existing keyboard path for source words.
 
 Set `data-hyperclick-boundary` on a rendered surface whose DOM must not be interpreted as editor buffer coordinates. This also blocks word fallback when the DOM provider declines. If a target is reused for different content without changing its text, update `data-hyperclick-revision` to invalidate the old hover and pending lookup. Hyperclick observes target text/removal and these attributes; opaque iframe documents are outside this DOM tracker.

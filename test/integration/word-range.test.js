@@ -34,9 +34,22 @@ describe("wordRangeAt", () => {
     t.mock.method(editor, "lineTextForBufferRow", () => {
       throw new Error("whole line read");
     });
+    const read = t.mock.method(editor, "getTextInBufferRange");
     const range = wordRangeAt(editor, new Point(0, 100003));
     assert.equal(range.start.column, 100001);
     assert.equal(range.end.column, 100007);
+    assert.equal(read.mock.callCount(), 1);
+    assert.ok(read.mock.calls[0].result.length <= 128);
+  });
+
+  it("expands past either edge of the first window without clipping the word", () => {
+    for (const size of [64, 65, 4096, 4097]) {
+      const identifier = "a".repeat(size);
+      editor.setText(".".repeat(80) + identifier + ".".repeat(80));
+      for (const column of [80, 80 + size - 1]) {
+        assert.equal(textAt(0, column), size > 4096 ? null : identifier);
+      }
+    }
   });
 
   it("declines oversized words instead of supplying a truncated target", () => {
