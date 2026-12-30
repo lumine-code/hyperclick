@@ -21,8 +21,11 @@ describe("hyperclick in editor windows", () => {
     const control = main.editors.get(editor);
     const modifier = t.mock.method(control, "didChangeModifier", () => {});
     const nativeWindow = extra.getDocument().defaultView;
+    editor.getElement().dispatchEvent(new nativeWindow.MouseEvent("mousemove", { bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Alt" }));
+    assert.equal(modifier.mock.callCount(), 0);
     nativeWindow.dispatchEvent(new nativeWindow.KeyboardEvent("keyup", { key: "Alt" }));
-    assert.ok(modifier.mock.callCount() > 0);
+    assert.equal(modifier.mock.callCount(), 1);
     const link = extra.getDocument().createElement("span");
     link.className = "native-dom-link";
     extra.getElement().appendChild(link);
@@ -40,5 +43,11 @@ describe("hyperclick in editor windows", () => {
     link.remove();
     await lumine.workspace.attachWindow(extra);
     assert.equal(main.elementControllers.has(extra), false);
+    modifier.mock.resetCalls();
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Alt" }));
+    assert.equal(modifier.mock.callCount(), 0);
+    editor.getElement().dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent("keyup", { key: "Alt" }));
+    assert.equal(modifier.mock.callCount(), 1);
   });
 });

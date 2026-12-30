@@ -293,6 +293,53 @@ describe("hyperclick", () => {
       assert.equal(modifiers.mock.callCount(), 0);
     });
 
+    it("shares the window's keyboard and blur listeners across idle editors", (t) => {
+      const others = Array.from({ length: 12 }, () => lumine.workspace.buildTextEditor());
+      for (const other of others) other.getElement();
+      t.after(() => {
+        for (const other of others) {
+          mainModule.unwatch(other);
+          other.destroy();
+        }
+      });
+      const add = t.mock.method(window, "addEventListener");
+      const interested = t.mock.method(mainModule.editors.get(editor), "didChangeModifier");
+      const idle = others.map((other) => {
+        mainModule.watch(other);
+        return t.mock.method(mainModule.editors.get(other), "didChangeModifier");
+      });
+      assert.equal(
+        add.mock.calls.filter(({ arguments: [name] }) =>
+          ["keydown", "keyup", "blur"].includes(name),
+        ).length,
+        0,
+      );
+      element.dispatchEvent(mouseEvent("mousemove", editor, [0, 2]));
+      dispatchKey("keyup", { key: "Alt" });
+      assert.equal(interested.mock.callCount(), 1);
+      assert.ok(idle.every((handler) => handler.mock.callCount() === 0));
+    });
+
+    it("forgets a hidden tab's pointer and resumes after a new move", async () => {
+      register();
+      element.dispatchEvent(mouseEvent("mousemove", editor, [0, 2]));
+      await pressModifier();
+      assert.equal(regionCount(element), 1);
+      const component = element.getComponent();
+      const display = element.style.display;
+      element.style.display = "none";
+      component.didHide();
+      assert.ok(!element.classList.contains("hyperclick"));
+      element.style.display = display;
+      component.didShow();
+      await pressModifier();
+      assert.deepEqual(asked, ["alpha"]);
+      element.dispatchEvent(mouseEvent("mousemove", editor, [0, 2]));
+      await pressModifier();
+      assert.deepEqual(asked, ["alpha", "alpha"]);
+      assert.equal(regionCount(element), 1);
+    });
+
     it("clears the old word while scrolling and resumes hover after the gesture", async () => {
       register();
       editor.setText("alpha beta\n".repeat(80));
