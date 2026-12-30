@@ -50,4 +50,14 @@ lumine-text-editor .highlights .hyperclick .region {
 
 ## Contributing
 
+### Measuring hover performance
+
+Start a fresh, isolated development window with the package links and settings described in Lumine's [editor interaction benchmark](https://github.com/lumine-code/lumine/blob/master/docs/editor-interactions.md). From the editor checkout, run this command in place of the interaction script, using the same home and port. Keep the window focused and close it with the driver's quit command afterwards.
+
+```powershell
+node ../hyperclick/benchmark/hover.js --home $scratch --port $port
+```
+
+`moves500Ms` summarizes batches of 500 calls to the editor's Hyperclick mouse handler inside a linked word. `declines` counts provider requests for ten moves over an unclaimed word. The benchmark also cancels a delayed provider and checks its late answer. A separate Chromium mouse gesture crosses both dots in a link. The run fails if the underline or pointer cursor disappears, a marker is replaced, or the gesture is incomplete. `frameMs` measures animation callbacks during that gesture. `missed` estimates skipped callbacks against the idle cadence.
+
 Got ideas to make this package better, found a bug, or want to help add new features? Just drop your thoughts on GitHub. Any feedback is welcome!

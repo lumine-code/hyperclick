@@ -114,6 +114,8 @@ module.exports = {
 
 **Declining is the common case, so make it cheap.** `getSuggestionForWord` is called as the pointer travels, not on click. Check the grammar and the token before doing any real work.
 
+When all providers decline a word, Hyperclick skips repeated hover requests inside it for up to 500 ms. Moving away, releasing Alt, changing the source or changing registrations allows a fresh lookup. Explicit clicks and keyboard navigation always bypass this delay.
+
 **Word lookups only receive words.** Whitespace, punctuation runs, and positions past the end of a line never reach a word provider — the word is split on the editor's scoped `nonWordCharacters` setting, so what counts as one word follows the language. DOM providers only receive elements matching their declared selector and are not asked without Alt, except when a focused target is explicitly activated from the keyboard.
 
 **`disableForSelector` is enforced by the consumer.** You do not need to test the scope chain yourself; a provider that also does is merely redundant.

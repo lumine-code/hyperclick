@@ -601,6 +601,127 @@ describe("hyperclick", () => {
   });
 
   describe("when the pointer moves with the modifier held", () => {
+    it("reuses the live word interior after a pane move and resolves the exclusive edge exactly", async (t) => {
+      register();
+      const view = element.getComponent();
+      const controller = mainModule.editors.get(editor);
+      const target = () =>
+        view.lineComponentForRow(0).textNodes.find((node) => node.data.includes("alpha"))
+          .parentElement;
+      const move = (column) =>
+        controller.didMouseMove({
+          ...rawClientPositionFor(editor, [0, column]),
+          target: target(),
+          altKey: true,
+        });
+      move(1);
+      await flushMicrotasks();
+      view.updateSync();
+      const hit = t.mock.method(view, "screenPositionForMouseEvent");
+      move(2);
+      element.style.transform = "translateX(60px)";
+      move(3);
+      assert.equal(hit.mock.callCount(), 0);
+      assert.equal(controller.markers.length, 1);
+      move(5);
+      assert.equal(hit.mock.callCount(), 1);
+      assert.equal(controller.markers.length, 0);
+      assert.deepEqual(asked, ["alpha"]);
+    });
+
+    it("keeps bidirectional rows on the editor's exact hit test", async (t) => {
+      editor.setText("alpha שלום");
+      const view = element.getComponent();
+      view.updateSync();
+      register();
+      const event = mouseEvent("mousemove", editor, [0, 2], { altKey: true });
+      const target = view
+        .lineComponentForRow(0)
+        .textNodes.find((node) => node.data.includes("alpha")).parentElement;
+      target.dispatchEvent(event);
+      await flushMicrotasks();
+      const hit = t.mock.method(view, "screenPositionForMouseEvent");
+      target.dispatchEvent(event);
+      assert.equal(hit.mock.callCount(), 1);
+      assert.deepEqual(asked, ["alpha"]);
+    });
+
+    it("retries a declined word after leaving it, releasing Alt, or editing the source", async () => {
+      register();
+      const move = async (column) => {
+        element.dispatchEvent(mouseEvent("mousemove", editor, [0, column], { altKey: true }));
+        await flushMicrotasks();
+      };
+      await move(7);
+      await move(8);
+      assert.deepEqual(asked, ["beta"]);
+      await move(5);
+      await move(6);
+      dispatchKey("keyup", { key: "Alt" });
+      await move(7);
+      editor.getBuffer().insert([1, 1], "!");
+      await move(8);
+      assert.deepEqual(asked, ["beta", "beta", "beta", "beta"]);
+    });
+
+    it("retries a decline for a new provider and does not suppress an explicit click", async () => {
+      register();
+      const event = mouseEvent("mousemove", editor, [0, 7], { altKey: true });
+      element.dispatchEvent(event);
+      await flushMicrotasks();
+      element.dispatchEvent(mouseEvent("mousedown", editor, [0, 7], { altKey: true }));
+      await flushMicrotasks();
+      assert.deepEqual(asked, ["beta", "beta"]);
+      element.dispatchEvent(event);
+      await flushMicrotasks();
+      register({
+        priority: 2,
+        getSuggestionForWord: (_editor, _word, range) => ({ range, callback() {} }),
+      });
+      element.dispatchEvent(event);
+      await flushMicrotasks();
+      assert.equal(mainModule.editors.get(editor).markers.length, 1);
+    });
+
+    it("allows a newly ready server to answer during the same Alt gesture", async () => {
+      register();
+      const event = mouseEvent("mousemove", editor, [0, 7], { altKey: true });
+      element.dispatchEvent(event);
+      await flushMicrotasks();
+      assert.deepEqual(asked, ["beta"]);
+      provider.getSuggestionForWord = (_editor, _word, range) => ({ range, callback() {} });
+      await new Promise((resolve) => setTimeout(resolve, 510));
+      element.dispatchEvent(event);
+      await flushMicrotasks();
+      assert.equal(mainModule.editors.get(editor).markers.length, 1);
+    });
+
+    it("keeps the current marker when an older Alt gesture finishes late", async () => {
+      const late = Promise.withResolvers();
+      let firstSignal;
+      register({
+        getSuggestionForWord(_editor, _text, range, { signal }) {
+          if (!firstSignal) {
+            firstSignal = signal;
+            return late.promise;
+          }
+          return { range, callback() {} };
+        },
+      });
+      const controller = mainModule.editors.get(editor);
+      element.dispatchEvent(mouseEvent("mousemove", editor, [0, 1], { altKey: true }));
+      dispatchKey("keyup", { key: "Alt" });
+      dispatchKey("keydown", { key: "Alt", altKey: true });
+      await flushMicrotasks();
+      assert.equal(firstSignal.aborted, true);
+      const marker = controller.markers[0];
+      assert.ok(marker);
+      late.resolve(undefined);
+      await flushMicrotasks();
+      assert.ok(controller.markers[0] === marker, "the newer hover kept its marker");
+      assert.equal(controller.declined, null);
+    });
+
     it("keeps the original markers across punctuation and the other parts of a link", async (t) => {
       editor.setText("alpha.beta tail\ngamma");
       const component = element.getComponent();
@@ -1203,6 +1324,36 @@ describe("hyperclick", () => {
   });
 
   describe("suggestion ranges", () => {
+    it("treats a document link's coordinate pair as one clickable range", async () => {
+      register({
+        getSuggestionForWord() {
+          return {
+            range: [
+              [0, 0],
+              [0, 10],
+            ],
+            callback: () => calls.push("document link"),
+          };
+        },
+      });
+      element.dispatchEvent(mouseEvent("mousemove", editor, [0, 2], { altKey: true }));
+      await flushMicrotasks();
+      element.getComponent().updateSync();
+      const controller = mainModule.editors.get(editor);
+      assert.equal(controller.markers.length, 1);
+      assert.equal(regionCount(element), 1);
+      assert.ok(
+        controller.markers[0].getBufferRange().isEqual([
+          [0, 0],
+          [0, 10],
+        ]),
+      );
+      element.dispatchEvent(mouseEvent("mousemove", editor, [0, 5], { altKey: true }));
+      element.dispatchEvent(mouseEvent("mousedown", editor, [0, 7], { altKey: true }));
+      await flushMicrotasks();
+      assert.deepEqual(calls, ["document link"]);
+    });
+
     it("underlines every range of a multi-range suggestion", async () => {
       register({
         priority: 1,
